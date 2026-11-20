@@ -32,10 +32,12 @@ jobs:
           npx cap init "ቦኖ አዲስ" "com.bonoaddis.pos" --web-dir=dist || true
           npx cap add android || true
           npx cap sync android
+          echo 'dependencies { implementation platform("org.jetbrains.kotlin:kotlin-bom:1.8.22") }' >> android/app/build.gradle
 
       - name: Build Debug APK
         working-directory: frontend/android
         run: ./gradlew assembleDebug
+
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
