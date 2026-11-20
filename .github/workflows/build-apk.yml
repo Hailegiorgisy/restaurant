@@ -22,14 +22,15 @@ jobs:
         with:
           distribution: "temurin"
           java-version: "21"
-          
+
       - name: Install & Build React Frontend
         working-directory: frontend
         run: |
           npm install
           npm run build
           npm install @capacitor/core @capacitor/cli @capacitor/android
-          npx cap add android
+          npx cap init "ቦኖ አዲስ" "com.bonoaddis.pos" --web-dir=dist || true
+          npx cap add android || true
           npx cap sync android
 
       - name: Build Debug APK
@@ -39,5 +40,5 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ethiovat-pos-debug-apk
+          name: bono-addis-debug-apk
           path: frontend/android/app/build/outputs/apk/debug/app-debug.apk

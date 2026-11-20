@@ -1,6 +1,6 @@
 export const STRINGS = {
   am: {
-    appTitle: "ኢትዮ ቫት POS",
+    appTitle: "ቦኖ አዲስ",
     subtitle: "ያለ ኢንተርኔት የሚሰራ የምግብ ቤት ሽያጭ እና ቦኖ",
     roles: { ADMIN: "ዋና አስተዳዳሪ", OWNER: "ባለቤት", CASHIER: "ገንዘብ ተቀባይ", WAITRESS: "አስተናጋጅ" },
     syncNow: "ላክ",
@@ -35,8 +35,8 @@ export const STRINGS = {
     savedOffline: "ያለ ኢንተርኔት ተመዝግቧል።"
   },
   en: {
-    appTitle: "EthioVAT POS",
-    subtitle: "Offline Restaurant POS & Bono Tracker",
+    appTitle: "Bono Addis",
+    subtitle: "Offline Restaurant Sales & Bono Tracker",
     roles: { ADMIN: "Platform Admin", OWNER: "Owner", CASHIER: "Cashier", WAITRESS: "Waitress" },
     syncNow: "Sync",
     waiterPos: "Waitress POS",
