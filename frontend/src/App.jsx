@@ -78,6 +78,12 @@ export default function App() {
     }
   }
 
+  async function copyReceiptSummary() {
+    const text = `${t.appTitle} | ${t.bonoNo}: ${bonoNo}\n${t.basePrice}: ${calc.baseAmount.toFixed(2)}\n${t.serviceCharge}: ${calc.serviceAmount.toFixed(2)}\n${t.vat15}: ${calc.vatAmount.toFixed(2)}\n${t.totalBill}: ${calc.totalAmount.toFixed(2)} ETB`;
+    await navigator.clipboard?.writeText(text).catch(() => {});
+    setStatusMsg(lang === "am" ? "ደረሰኙ ተቀድቷል።" : "Receipt copied.");
+  }
+
   async function handleAddMenuItem(e) {
     e.preventDefault();
     if (role !== "OWNER" || !newDish || Number(newPrice) <= 0) return;
@@ -120,113 +126,143 @@ export default function App() {
   const soldForWaiter = receipts.filter((r) => r.waiterName === waiterName).reduce((s, r) => s + r.totalAmount, 0);
 
   return (
-    <div className="container">
-      <div className="card row" style={{ justifyContent: "space-between" }}>
-        <div>
-          <h2 style={{ margin: 0 }}>{t.appTitle}</h2>
-          <small>{t.subtitle} • {activeChannel}</small>
-        </div>
-        <div className="row">
-          <button className="btn-muted" onClick={() => setLang(lang === "am" ? "en" : "am")}>
-            {lang === "am" ? "English" : "አማርኛ"}
-          </button>
-          <select value={role} onChange={(e) => setRole(e.target.value)}>
-            <option value="WAITRESS">{t.roles.WAITRESS}</option>
-            <option value="CASHIER">{t.roles.CASHIER}</option>
-            <option value="OWNER">{t.roles.OWNER}</option>
-            <option value="ADMIN">{t.roles.ADMIN}</option>
-          </select>
-          <button className="btn-accent" onClick={handleSync}>
-            {t.syncNow} ({pendingCount})
-          </button>
-        </div>
-      </div>
-
-      {statusMsg && <div className="card">{statusMsg}</div>}
-
-      {role === "ADMIN" && (
-        <div className="card">
-          <h3>{t.adminTitle}</h3>
-          <form onSubmit={handleAddRestaurant} className="row">
-            <input placeholder={t.restaurantName} value={newRestName} onChange={(e) => setNewRestName(e.target.value)} />
-            <input placeholder={t.tinNo} value={newRestTin} onChange={(e) => setNewRestTin(e.target.value)} />
-            <button type="submit" className="btn-primary">{t.addRestaurantBtn}</button>
-          </form>
-          <ul>
-            {restaurants.map((r) => <li key={r.id}><strong>{r.name}</strong> (TIN: {r.tinNumber || "-"}) — {r.status}</li>)}
-          </ul>
-        </div>
-      )}
-
-      {role === "WAITRESS" && (
-        <div className="card">
-          <h3>{t.waiterPos} ({waiterName})</h3>
-          <p>{t.assignedBono}: <strong>{issuedForWaiter.toFixed(2)}</strong> | {t.remainingBono}: <strong>{Math.max(0, issuedForWaiter - soldForWaiter).toFixed(2)}</strong></p>
-          <div className="row" style={{ marginBottom: 10 }}>
-            {menuItems.filter((m) => m.active).map((m) => (
-              <button key={m.id} className="btn-muted" onClick={() => setBaseAmount(String((Number(baseAmount || 0) + m.unitPrice).toFixed(2)))}>
-                + {lang === "am" ? m.nameAm : m.nameEn} ({m.unitPrice})
-              </button>
-            ))}
+    <>
+      <header className="app-header">
+        <div className="container row space-between" style={{ padding: 0 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: "19px" }}>{t.appTitle}</h2>
+            <small style={{ color: "var(--text-secondary)" }}>{t.subtitle}</small>
           </div>
-          <form onSubmit={saveOfflineSale} className="row">
-            <input placeholder={t.tableNo} value={tableNo} onChange={(e) => setTableNo(e.target.value)} />
-            <input placeholder={t.bonoNo} value={bonoNo} onChange={(e) => setBonoNo(e.target.value)} />
-            <input type="number" step="0.01" placeholder={t.basePrice} value={baseAmount} onChange={(e) => setBaseAmount(e.target.value)} />
-            <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
-              <option value="CASH">{t.payments.CASH}</option>
-              <option value="TELEBIRR">{t.payments.TELEBIRR}</option>
-              <option value="CBE_BIRR">{t.payments.CBE_BIRR}</option>
-            </select>
-            <label><input type="checkbox" checked={includesService} onChange={(e) => setIncludesService(e.target.checked)} /> {t.serviceCharge}</label>
-            <button type="submit" className="btn-primary">{t.saveSale} ({calc.totalAmount.toFixed(2)})</button>
-          </form>
+          <div className="row">
+            <button className="btn-chip" onClick={() => setLang(lang === "am" ? "en" : "am")}>
+              {lang === "am" ? "English" : "አማርኛ"}
+            </button>
+            <button className="btn-accent" onClick={handleSync}>
+              {t.syncNow} ({pendingCount})
+            </button>
+          </div>
         </div>
-      )}
+      </header>
 
-      {(role === "CASHIER" || role === "OWNER") && (
+      <main className="container">
+        {statusMsg && <div className="card" style={{ padding: "10px 14px" }}>{statusMsg}</div>}
+
+        {role === "ADMIN" && (
+          <div className="card">
+            <h3>{t.adminTitle}</h3>
+            <form onSubmit={handleAddRestaurant} className="row">
+              <input placeholder={t.restaurantName} value={newRestName} onChange={(e) => setNewRestName(e.target.value)} />
+              <input placeholder={t.tinNo} value={newRestTin} onChange={(e) => setNewRestTin(e.target.value)} />
+              <button type="submit" className="btn-primary">{t.addRestaurantBtn}</button>
+            </form>
+            <ul>
+              {restaurants.map((r) => <li key={r.id}><strong>{r.name}</strong> (TIN: {r.tinNumber || "-"}) — {r.status}</li>)}
+            </ul>
+          </div>
+        )}
+
+        {role === "WAITRESS" && (
+          <>
+            <div className="card">
+              <div className="row space-between">
+                <h3 style={{ margin: 0 }}>{t.waiterPos} ({waiterName})</h3>
+                <small style={{ color: "var(--text-secondary)" }}>{t.remainingBono}: <strong>{Math.max(0, issuedForWaiter - soldForWaiter).toFixed(2)}</strong></small>
+              </div>
+              <div className="row" style={{ margin: "12px 0" }}>
+                {menuItems.filter((m) => m.active).map((m) => (
+                  <button key={m.id} className="btn-chip" onClick={() => setBaseAmount(String((Number(baseAmount || 0) + m.unitPrice).toFixed(2)))}>
+                    + {lang === "am" ? m.nameAm : m.nameEn} ({m.unitPrice})
+                  </button>
+                ))}
+              </div>
+              <form onSubmit={saveOfflineSale} className="row">
+                <input placeholder={t.tableNo} value={tableNo} onChange={(e) => setTableNo(e.target.value)} />
+                <input placeholder={t.bonoNo} value={bonoNo} onChange={(e) => setBonoNo(e.target.value)} />
+                <input type="number" step="0.01" placeholder={t.basePrice} value={baseAmount} onChange={(e) => setBaseAmount(e.target.value)} />
+                <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+                  <option value="CASH">{t.payments.CASH}</option>
+                  <option value="TELEBIRR">{t.payments.TELEBIRR}</option>
+                  <option value="CBE_BIRR">{t.payments.CBE_BIRR}</option>
+                </select>
+                <label className="row" style={{ fontSize: "13.5px" }}>
+                  <input type="checkbox" checked={includesService} onChange={(e) => setIncludesService(e.target.checked)} style={{ flex: "none" }} /> {t.serviceCharge}
+                </label>
+                <button type="submit" className="btn-primary" style={{ width: "100%" }}>
+                  {t.saveSale} — {calc.totalAmount.toFixed(2)} ETB
+                </button>
+              </form>
+            </div>
+
+            <div className="receipt-card">
+              <div className="row space-between">
+                <strong>{t.bonoNo}: {bonoNo}</strong>
+                <button className="btn-chip" onClick={copyReceiptSummary}>{lang === "am" ? "ቅዳ" : "Copy"}</button>
+              </div>
+              <hr className="receipt-divider" />
+              <div className="row space-between"><span>{t.basePrice}</span><span>{calc.baseAmount.toFixed(2)}</span></div>
+              <div className="row space-between"><span>{t.serviceCharge}</span><span>{calc.serviceAmount.toFixed(2)}</span></div>
+              <div className="row space-between"><span>{t.vat15}</span><span>{calc.vatAmount.toFixed(2)}</span></div>
+              <hr className="receipt-divider" />
+              <div className="row space-between" style={{ fontSize: "17px" }}>
+                <strong>{t.totalBill}</strong>
+                <strong style={{ color: "var(--primary)" }}>{calc.totalAmount.toFixed(2)} ETB</strong>
+              </div>
+            </div>
+          </>
+        )}
+
+        {(role === "CASHIER" || role === "OWNER") && (
+          <div className="card">
+            <h3>{t.issueBonoTitle}</h3>
+            <form onSubmit={handleIssueBono} className="row">
+              <input placeholder={t.roles.WAITRESS} value={waiterName} onChange={(e) => setWaiterName(e.target.value)} />
+              <input type="number" placeholder={t.startBono} value={startBono} onChange={(e) => setStartBono(e.target.value)} />
+              <input type="number" placeholder={t.endBono} value={endBono} onChange={(e) => setEndBono(e.target.value)} />
+              <input type="number" placeholder={t.bonoValue} value={bonoValue} onChange={(e) => setBonoValue(e.target.value)} />
+              <button type="submit" className="btn-primary">{t.issueBonoBtn}</button>
+            </form>
+          </div>
+        )}
+
+        {role === "OWNER" && (
+          <div className="card">
+            <h3>{t.ownerMenuTitle}</h3>
+            <form onSubmit={handleAddMenuItem} className="row">
+              <input placeholder={t.dishName} value={newDish} onChange={(e) => setNewDish(e.target.value)} />
+              <input type="number" step="0.01" placeholder={t.priceBirr} value={newPrice} onChange={(e) => setNewPrice(e.target.value)} />
+              <button type="submit" className="btn-accent">{t.addMenuBtn}</button>
+            </form>
+          </div>
+        )}
+
         <div className="card">
-          <h3>{t.issueBonoTitle}</h3>
-          <form onSubmit={handleIssueBono} className="row">
-            <input placeholder={t.roles.WAITRESS} value={waiterName} onChange={(e) => setWaiterName(e.target.value)} />
-            <input type="number" placeholder={t.startBono} value={startBono} onChange={(e) => setStartBono(e.target.value)} />
-            <input type="number" placeholder={t.endBono} value={endBono} onChange={(e) => setEndBono(e.target.value)} />
-            <input type="number" placeholder={t.bonoValue} value={bonoValue} onChange={(e) => setBonoValue(e.target.value)} />
-            <button type="submit" className="btn-primary">{t.issueBonoBtn}</button>
-          </form>
+          <h3 style={{ marginTop: 0 }}>{t.receiptsLog}</h3>
+          <table>
+            <thead>
+              <tr><th>{t.roles.WAITRESS}</th><th>{t.bonoNo}</th><th>{t.paymentMethod}</th><th>{t.totalBill}</th><th>{t.syncNow}</th></tr>
+            </thead>
+            <tbody>
+              {receipts.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.waiterName}</td>
+                  <td>{r.bonoNumber}</td>
+                  <td>{t.payments[r.paymentMethod] || r.paymentMethod}</td>
+                  <td><strong>{r.totalAmount.toFixed(2)}</strong></td>
+                  <td><span className={r.syncStatus === "PENDING" ? "badge-pending" : "badge-synced"}>{r.syncStatus === "PENDING" ? t.statusPending : t.statusSynced}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      )}
+      </main>
 
-      {role === "OWNER" && (
-        <div className="card">
-          <h3>{t.ownerMenuTitle}</h3>
-          <form onSubmit={handleAddMenuItem} className="row">
-            <input placeholder={t.dishName} value={newDish} onChange={(e) => setNewDish(e.target.value)} />
-            <input type="number" step="0.01" placeholder={t.priceBirr} value={newPrice} onChange={(e) => setNewPrice(e.target.value)} />
-            <button type="submit" className="btn-accent">{t.addMenuBtn}</button>
-          </form>
-        </div>
-      )}
-
-      <div className="card">
-        <h3>{t.receiptsLog}</h3>
-        <table>
-          <thead>
-            <tr><th>{t.roles.WAITRESS}</th><th>{t.bonoNo}</th><th>{t.paymentMethod}</th><th>{t.totalBill}</th><th>{t.syncNow}</th></tr>
-          </thead>
-          <tbody>
-            {receipts.map((r) => (
-              <tr key={r.id}>
-                <td>{r.waiterName}</td>
-                <td>{r.bonoNumber}</td>
-                <td>{t.payments[r.paymentMethod] || r.paymentMethod}</td>
-                <td><strong>{r.totalAmount.toFixed(2)}</strong></td>
-                <td><span className={r.syncStatus === "PENDING" ? "badge-pending" : "badge-synced"}>{r.syncStatus === "PENDING" ? t.statusPending : t.statusSynced}</span></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+      <nav className="bottom-nav">
+        {["WAITRESS", "CASHIER", "OWNER", "ADMIN"].map((r) => (
+          <button key={r} className={`nav-btn ${role === r ? "active" : ""}`} onClick={() => setRole(r)}>
+            {t.roles[r]}
+          </button>
+        ))}
+      </nav>
+    </>
   );
 }
