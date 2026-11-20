@@ -1,0 +1,19 @@
+{
+  "name": "restaurant",
+  "version": "1.0.0",
+  "description": "Offline-first, Amharic-first multi-tenant restaurant POS built with **React + IndexedDB (Dexie.js)** and **Node.js + Express + Plesk MySQL**.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Hailegiorgisy/restaurant.git"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Hailegiorgisy/restaurant/issues"
+  },
+  "homepage": "https://github.com/Hailegiorgisy/restaurant#readme"
+}
