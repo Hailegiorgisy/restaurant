@@ -1,4 +1,4 @@
--- Plesk MySQL / MariaDB Multi-Tenant Schema
+-- Plesk MySQL / MariaDB Multi-Tenant Schema with Hashed PINs
 
 CREATE TABLE IF NOT EXISTS restaurants (
   id VARCHAR(36) PRIMARY KEY,
@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS users (
   restaurant_id VARCHAR(36) NULL,
   name VARCHAR(100) NOT NULL,
   role ENUM('ADMIN', 'OWNER', 'CASHIER', 'WAITRESS') NOT NULL,
-  pin_code VARCHAR(12) NOT NULL,
+  pin_hash VARCHAR(255) NOT NULL,
+  telegram_id VARCHAR(64) NULL,
   active BOOLEAN DEFAULT TRUE,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -67,11 +68,12 @@ CREATE TABLE IF NOT EXISTS sales_receipts (
 INSERT IGNORE INTO restaurants (id, name, tin_number, status) VALUES
   ('rest-1', 'Addis Taste Restaurant', '0012345678', 'ACTIVE');
 
-INSERT IGNORE INTO users (id, restaurant_id, name, role, pin_code) VALUES
-  ('u-admin-1', NULL, 'Platform Admin', 'ADMIN', '9999'),
-  ('u-owner-1', 'rest-1', 'ባለቤት (Owner)', 'OWNER', '1234'),
-  ('u-cashier-1', 'rest-1', 'ገንዘብ ተቀባይ (Cashier)', 'CASHIER', '2222'),
-  ('u-waiter-1', 'rest-1', 'ትግስት (Tigist)', 'WAITRESS', '0001');
+-- Demo PINs: Admin=9999, Owner=1234, Cashier=2222, Waitress=0001
+INSERT IGNORE INTO users (id, restaurant_id, name, role, pin_hash) VALUES
+  ('u-admin-1', NULL, 'Admin', 'ADMIN', 'bonoaddis_salt_v1:cf1adab81f9c0b8b8be32915c8f4807bcf506617c39b9d548e10ae37abe50096'),
+  ('u-owner-1', 'rest-1', 'Owner', 'OWNER', 'bonoaddis_salt_v1:427f57160668d20e93a73d967032e42941f5d7a224b5bcd4cded585188a1814c'),
+  ('u-cashier-1', 'rest-1', 'Cashier', 'CASHIER', 'bonoaddis_salt_v1:778be82b43a85ac4701c4ec41de26b616199730660f333021a75e43abc43dac9'),
+  ('u-waiter-1', 'rest-1', 'ትግስት', 'WAITRESS', 'bonoaddis_salt_v1:03103cc3e010bb5d57774bed37dd8b6a44a791d5c0c9302e82089d56561b6d71');
 
 INSERT IGNORE INTO menu_items (id, restaurant_id, name_en, name_am, category, unit_price) VALUES
   ('m-1', 'rest-1', 'Special Kitfo', 'ስፔሻል ክትፎ', 'Main', 650.00),

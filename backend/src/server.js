@@ -2,24 +2,67 @@ import express from "express";
 import cors from "cors";
 import crypto from "node:crypto";
 import { pool } from "./db.js";
+import { hashPin, verifyPin, signUserToken, requireAuth, requireRole, verifyTelegramInitData } from "./auth.js";
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-function requireRole(...allowedRoles) {
-  return (req, res, next) => {
-    const role = (req.headers["x-user-role"] || "").toUpperCase();
-    if (!allowedRoles.includes(role)) {
-      return res.status(403).json({ error: `Forbidden: requires [${allowedRoles.join(", ")}]` });
-    }
-    next();
-  };
-}
-
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 
-app.get("/api/admin/restaurants", requireRole("ADMIN"), async (_req, res) => {
+// 1. AUTHENTICATION: PIN Login
+app.post("/api/auth/login", async (req, res) => {
+  try {
+    const { name, pin } = req.body;
+    if (!name || !pin) return res.status(400).json({ error: "Name and PIN are required" });
+
+    const [rows] = await pool.query(
+      "SELECT id, restaurant_id, name, role, pin_hash, active FROM users WHERE name = ? LIMIT 1",
+      [name.trim()]
+    );
+    const user = rows[0];
+    if (!user || !user.active || !verifyPin(pin, user.pin_hash)) {
+      return res.status(401).json({ error: "Invalid name or PIN" });
+    }
+
+    if (user.role !== "ADMIN" && user.restaurant_id) {
+      const [restRows] = await pool.query("SELECT status FROM restaurants WHERE id = ?", [user.restaurant_id]);
+      if (restRows[0]?.status !== "ACTIVE") {
+        return res.status(403).json({ error: "Restaurant account is suspended" });
+      }
+    }
+
+    const token = signUserToken(user);
+    res.json({
+      token,
+      user: { id: user.id, restaurantId: user.restaurant_id, name: user.name, role: user.role }
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Optional Telegram Mini App auto-login (if user.telegram_id is linked)
+app.post("/api/auth/telegram", async (req, res) => {
+  try {
+    const tgUser = verifyTelegramInitData(req.body.initData, process.env.TELEGRAM_BOT_TOKEN);
+    if (!tgUser) return res.status(401).json({ error: "Invalid Telegram initData" });
+
+    const [rows] = await pool.query(
+      "SELECT id, restaurant_id, name, role, active FROM users WHERE telegram_id = ? LIMIT 1",
+      [String(tgUser.id)]
+    );
+    const user = rows[0];
+    if (!user || !user.active) return res.status(404).json({ error: "Telegram account not linked to a staff user" });
+    const token = signUserToken(user);
+    res.json({ token, user: { id: user.id, restaurantId: user.restaurant_id, name: user.name, role: user.role } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 2. PLATFORM ADMIN (YOU): Manage restaurants & create Owner accounts
+app.get("/api/admin/restaurants", requireAuth, requireRole("ADMIN"), async (_req, res) => {
   try {
     const [rows] = await pool.query("SELECT * FROM restaurants ORDER BY created_at DESC");
     res.json(rows);
@@ -28,26 +71,49 @@ app.get("/api/admin/restaurants", requireRole("ADMIN"), async (_req, res) => {
   }
 });
 
-app.post("/api/admin/restaurants", requireRole("ADMIN"), async (req, res) => {
+app.post("/api/admin/restaurants", requireAuth, requireRole("ADMIN"), async (req, res) => {
   try {
-    const { name, tinNumber = "", phone = "" } = req.body;
-    const id = crypto.randomUUID();
+    const { name, tinNumber = "", phone = "", ownerName = "Owner", ownerPin = "1234" } = req.body;
+    const restId = crypto.randomUUID();
+    const ownerId = crypto.randomUUID();
     await pool.query(
       "INSERT INTO restaurants (id, name, tin_number, phone, status) VALUES (?, ?, ?, ?, 'ACTIVE')",
-      [id, name, tinNumber, phone]
+      [restId, name, tinNumber, phone]
     );
-    res.status(201).json({ id, name, tinNumber, phone, status: "ACTIVE" });
+    await pool.query(
+      "INSERT INTO users (id, restaurant_id, name, role, pin_hash, active) VALUES (?, ?, ?, 'OWNER', ?, TRUE)",
+      [ownerId, restId, ownerName, hashPin(ownerPin)]
+    );
+    res.status(201).json({ id: restId, name, tinNumber, phone, status: "ACTIVE", ownerName });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.get("/api/menu", async (req, res) => {
+// 3. OWNER STAFF MANAGEMENT: Create Cashier or Waitress for own restaurant
+app.post("/api/staff", requireAuth, requireRole("OWNER"), async (req, res) => {
   try {
-    const restaurantId = req.query.restaurantId || "rest-1";
+    const { name, role, pin } = req.body;
+    if (!["CASHIER", "WAITRESS"].includes(role)) {
+      return res.status(400).json({ error: "Role must be CASHIER or WAITRESS" });
+    }
+    const id = crypto.randomUUID();
+    await pool.query(
+      "INSERT INTO users (id, restaurant_id, name, role, pin_hash, active) VALUES (?, ?, ?, ?, ?, TRUE)",
+      [id, req.user.restaurantId, name, role, hashPin(pin)]
+    );
+    res.status(201).json({ id, restaurantId: req.user.restaurantId, name, role });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 4. MENU: Authenticated staff read own restaurant menu; ONLY OWNER edits
+app.get("/api/menu", requireAuth, async (req, res) => {
+  try {
     const [rows] = await pool.query(
       "SELECT id, restaurant_id AS restaurantId, name_en AS nameEn, name_am AS nameAm, category, unit_price AS unitPrice, active FROM menu_items WHERE restaurant_id = ? ORDER BY category, name_am",
-      [restaurantId]
+      [req.user.restaurantId]
     );
     res.json(rows);
   } catch (err) {
@@ -55,35 +121,36 @@ app.get("/api/menu", async (req, res) => {
   }
 });
 
-app.post("/api/menu", requireRole("OWNER"), async (req, res) => {
+app.post("/api/menu", requireAuth, requireRole("OWNER"), async (req, res) => {
   try {
-    const { restaurantId = "rest-1", nameEn = "", nameAm, category = "Food", unitPrice } = req.body;
+    const { nameEn = "", nameAm, category = "Food", unitPrice } = req.body;
     const id = crypto.randomUUID();
     await pool.query(
       "INSERT INTO menu_items (id, restaurant_id, name_en, name_am, category, unit_price, active) VALUES (?, ?, ?, ?, ?, ?, TRUE)",
-      [id, restaurantId, nameEn || nameAm, nameAm, category, Number(unitPrice).toFixed(2)]
+      [id, req.user.restaurantId, nameEn || nameAm, nameAm, category, Number(unitPrice).toFixed(2)]
     );
-    res.status(201).json({ id, restaurantId, nameEn: nameEn || nameAm, nameAm, category, unitPrice: Number(unitPrice), active: true });
+    res.status(201).json({ id, restaurantId: req.user.restaurantId, nameEn: nameEn || nameAm, nameAm, category, unitPrice: Number(unitPrice), active: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post("/api/bono/issue", requireRole("OWNER", "CASHIER"), async (req, res) => {
+// 5. ቦኖ (BONO) & OFFLINE SYNC (ላክ): Scoped strictly to req.user.restaurantId
+app.post("/api/bono/issue", requireAuth, requireRole("OWNER", "CASHIER"), async (req, res) => {
   try {
-    const { restaurantId = "rest-1", shiftDate, waiterId, waiterName, startNumber, endNumber, issuedValue, issuedBy } = req.body;
+    const { shiftDate, waiterId, waiterName, startNumber, endNumber, issuedValue } = req.body;
     const id = crypto.randomUUID();
     await pool.query(
       "INSERT INTO bono_batches (id, restaurant_id, shift_date, waiter_id, waiter_name, start_number, end_number, issued_value, issued_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [id, restaurantId, shiftDate, waiterId, waiterName, Number(startNumber), Number(endNumber), Number(issuedValue || 0).toFixed(2), issuedBy || "Owner"]
+      [id, req.user.restaurantId, shiftDate, waiterId, waiterName, Number(startNumber), Number(endNumber), Number(issuedValue || 0).toFixed(2), req.user.name]
     );
-    res.status(201).json({ id, restaurantId, shiftDate, waiterId, waiterName, startNumber, endNumber, issuedValue });
+    res.status(201).json({ id, restaurantId: req.user.restaurantId, shiftDate, waiterId, waiterName, startNumber, endNumber, issuedValue });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post("/api/sync/sales", async (req, res) => {
+app.post("/api/sync/sales", requireAuth, requireRole("WAITRESS", "CASHIER", "OWNER"), async (req, res) => {
   const { receipts = [] } = req.body;
   const conn = await pool.getConnection();
   try {
@@ -96,10 +163,10 @@ app.post("/api/sync/sales", async (req, res) => {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           r.id,
-          r.restaurantId || "rest-1",
+          req.user.restaurantId,
           r.shiftDate,
-          r.waiterId,
-          r.waiterName,
+          req.user.userId,
+          req.user.name,
           r.tableNumber || "",
           r.bonoNumber || "",
           r.paymentMethod || "CASH",
@@ -126,4 +193,4 @@ app.post("/api/sync/sales", async (req, res) => {
 });
 
 const port = Number(process.env.PORT || 4000);
-app.listen(port, () => console.log(`EthioVAT API running on port ${port}`));
+app.listen(port, () => console.log(`Bono Addis API running on port ${port}`));

@@ -1,20 +1,24 @@
 import { localDb } from "../db/localDb";
+import { getAuthHeaders } from "./authService";
 
-export async function syncPendingReceipts(roleHeader = "WAITRESS", restaurantId = "rest-1") {
+export async function syncPendingReceipts(restaurantId = "rest-1") {
+  const headers = { "Content-Type": "application/json", ...getAuthHeaders() };
   const pending = await localDb.receipts.where("syncStatus").equals("PENDING").toArray();
   let synced = 0;
+
   if (pending.length > 0) {
     const res = await fetch("/api/sync/sales", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-user-role": roleHeader },
+      headers,
       body: JSON.stringify({ receipts: pending })
     });
-    if (!res.ok) throw new Error("Sync failed");
+    if (!res.ok) throw new Error("Sync failed — sign in online first");
     const data = await res.json();
     await localDb.receipts.where("id").anyOf(data.syncedIds).modify({ syncStatus: "SYNCED" });
     synced = data.count;
   }
-  const menuRes = await fetch(`/api/menu?restaurantId=${encodeURIComponent(restaurantId)}`);
+
+  const menuRes = await fetch("/api/menu", { headers });
   if (menuRes.ok) {
     const items = await menuRes.json();
     if (items.length > 0) {
