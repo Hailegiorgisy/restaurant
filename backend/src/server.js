@@ -123,9 +123,9 @@ app.post("/api/sync/sales", requireAuth, async (req, res) => {
   }
 });
 
-// Serve React frontend/dist on the same single subdomain
+// Serve React build placed inside backend/public/
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const frontendDist = path.resolve(__dirname, "../../frontend/dist");
+const frontendDist = path.resolve(__dirname, "../public");
 app.use(express.static(frontendDist));
 app.get("*", (_req, res) => {
   res.sendFile(path.join(frontendDist, "index.html"));
