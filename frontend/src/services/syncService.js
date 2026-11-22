@@ -1,5 +1,6 @@
 import { localDb } from "../db/localDb";
 import { getAuthHeaders } from "./authService";
+import { apiUrl } from "./apiConfig";
 
 export async function syncPendingReceipts(restaurantId = "rest-1") {
   const headers = { "Content-Type": "application/json", ...getAuthHeaders() };
@@ -7,7 +8,7 @@ export async function syncPendingReceipts(restaurantId = "rest-1") {
   let synced = 0;
 
   if (pending.length > 0) {
-    const res = await fetch("/api/sync/sales", {
+    const res = await fetch(apiUrl("/api/sync/sales"), {
       method: "POST",
       headers,
       body: JSON.stringify({ receipts: pending })
@@ -19,8 +20,8 @@ export async function syncPendingReceipts(restaurantId = "rest-1") {
   }
 
   const [menuRes, stRes] = await Promise.all([
-    fetch("/api/menu", { headers }),
-    fetch("/api/stations", { headers })
+    fetch(apiUrl("/api/menu"), { headers }),
+    fetch(apiUrl("/api/stations"), { headers })
   ]);
   if (menuRes.ok) {
     const items = await menuRes.json();

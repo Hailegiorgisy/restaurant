@@ -4,7 +4,8 @@ import { localDb, ensureDefaultData } from "./db/localDb";
 import { calculateTotal } from "./utils/taxMath";
 import { syncPendingReceipts } from "./services/syncService";
 import { getSavedSession, loginWithPin, logoutSession, getAuthHeaders } from "./services/authService";
-import { isTelegramMiniApp, initTelegramMiniApp } from "./services/telegramBridge";
+import { apiUrl } from "./services/apiConfig";
+import { isTelegramMiniApp, initTelegramMiniApp, triggerTelegramHaptic } from "./services/telegramBridge";
 import { STRINGS } from "./i18n/strings";
 
 const TODAY = () => new Date().toISOString().slice(0, 10);
@@ -18,7 +19,6 @@ export default function App() {
   const [loginPin, setLoginPin] = useState("");
   const [loginError, setLoginError] = useState("");
 
-  // Waitress sale form (VAT-inclusive menu prices, per-product quantity)
   const [tableNo, setTableNo] = useState("");
   const [selectedItemId, setSelectedItemId] = useState("m-5");
   const [saleQty, setSaleQty] = useState("1");
@@ -26,7 +26,6 @@ export default function App() {
   const [includesService, setIncludesService] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
 
-  // Owner & Cashier forms
   const [newStationAm, setNewStationAm] = useState("");
   const [newStationPin, setNewStationPin] = useState("8888");
   const [newDish, setNewDish] = useState("");
@@ -74,8 +73,10 @@ export default function App() {
       const auth = await loginWithPin(loginName, loginPin);
       setSession(auth);
       setLoginPin("");
+      triggerTelegramHaptic("success");
     } catch {
       setLoginError(t.authFailed);
+      triggerTelegramHaptic("error");
     }
   }
 
@@ -109,18 +110,22 @@ export default function App() {
     });
     setSaleQty("1");
     setStatusMsg(t.savedOffline);
+    triggerTelegramHaptic("success");
   }
 
   async function markStationDone(id) {
     await localDb.receipts.update(id, { stationStatus: "DONE", syncStatus: "PENDING" });
+    triggerTelegramHaptic("success");
   }
 
   async function handleSync() {
     try {
       const res = await syncPendingReceipts(restaurantId);
       setStatusMsg(`${t.statusSynced}: ${res.synced}`);
+      triggerTelegramHaptic("success");
     } catch (err) {
       setStatusMsg(err.message);
+      triggerTelegramHaptic("error");
     }
   }
 
@@ -139,7 +144,7 @@ export default function App() {
       isExtra
     };
     await localDb.bonoAllocations.add(payload);
-    fetch("/api/bono/allocate", {
+    fetch(apiUrl("/api/bono/allocate"), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...getAuthHeaders() },
       body: JSON.stringify(payload)
@@ -154,7 +159,7 @@ export default function App() {
     const code = `ST_${Date.now()}`;
     await localDb.stations.add({ id: crypto.randomUUID(), restaurantId, code, nameAm: cleanName, nameEn: cleanName, active: true });
     await localDb.staffUsers.add({ id: crypto.randomUUID(), restaurantId, name: cleanName, role: "STATION", stationCode: code, pin: newStationPin || "8888" });
-    fetch("/api/stations", {
+    fetch(apiUrl("/api/stations"), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...getAuthHeaders() },
       body: JSON.stringify({ nameAm: cleanName, nameEn: cleanName, staffPin: newStationPin || "8888" })
@@ -167,7 +172,7 @@ export default function App() {
     if (role !== "OWNER" || !newDish || Number(newPrice) <= 0) return;
     const item = { id: crypto.randomUUID(), restaurantId, nameEn: newDish, nameAm: newDish, stationCode: newDishStation, unitPrice: Number(newPrice), active: true };
     await localDb.menuItems.add(item);
-    fetch("/api/menu", {
+    fetch(apiUrl("/api/menu"), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...getAuthHeaders() },
       body: JSON.stringify(item)
@@ -215,7 +220,6 @@ export default function App() {
   const isStationRole = role === "STATION";
   const stationQueue = receipts.filter((r) => r.stationCode === user.stationCode);
 
-  // Per-product bono balance for the logged-in Waitress (or selected Waitress for Owner/Cashier)
   const targetWaiter = role === "WAITRESS" ? user.name : waiterTarget;
   const waiterAllocItems = menuItems.map((m) => {
     const issued = allocations

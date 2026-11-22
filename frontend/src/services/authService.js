@@ -1,4 +1,5 @@
 import { localDb } from "../db/localDb";
+import { apiUrl } from "./apiConfig";
 
 const STORAGE_KEY = "bonoaddis_auth_session_v5";
 
@@ -32,7 +33,7 @@ export async function loginWithPin(name, pin) {
   const cleanName = name.trim();
   const cleanPin = pin.trim();
   try {
-    const res = await fetch("/api/auth/login", {
+    const res = await fetch(apiUrl("/api/auth/login"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: cleanName, pin: cleanPin })
