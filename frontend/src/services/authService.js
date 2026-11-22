@@ -1,6 +1,6 @@
 import { localDb } from "../db/localDb";
 
-const STORAGE_KEY = "bonoaddis_auth_session_v4";
+const STORAGE_KEY = "bonoaddis_auth_session_v5";
 
 const OFFLINE_DEMO_USERS = [
   { id: "u-admin-1", restaurantId: null, name: "Admin", role: "ADMIN", stationCode: null, pin: "9999" },
@@ -48,7 +48,6 @@ export async function loginWithPin(name, pin) {
     const cached = getSavedSession();
     if (cached && cached.user?.name === cleanName && cached.lastPin === cleanPin) return cached;
 
-    // Check custom station users created offline by Owner
     const customUser = await localDb.staffUsers.where("name").equals(cleanName).first();
     if (customUser && customUser.pin === cleanPin) {
       const s = { token: null, user: { id: customUser.id, restaurantId: customUser.restaurantId, name: customUser.name, role: customUser.role, stationCode: customUser.stationCode }, lastPin: cleanPin };

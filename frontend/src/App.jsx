@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { localDb, ensureDefaultData, getNextBonoNumber } from "./db/localDb";
-import { calculateForward } from "./utils/taxMath";
+import { localDb, ensureDefaultData } from "./db/localDb";
+import { calculateTotal } from "./utils/taxMath";
 import { syncPendingReceipts } from "./services/syncService";
 import { getSavedSession, loginWithPin, logoutSession, getAuthHeaders } from "./services/authService";
 import { isTelegramMiniApp, initTelegramMiniApp } from "./services/telegramBridge";
@@ -18,24 +18,23 @@ export default function App() {
   const [loginPin, setLoginPin] = useState("");
   const [loginError, setLoginError] = useState("");
 
+  // Waitress sale form (VAT-inclusive menu prices, per-product quantity)
   const [tableNo, setTableNo] = useState("");
-  const [bonoNo, setBonoNo] = useState("B-001");
-  const [stationCode, setStationCode] = useState("KITCHEN");
-  const [itemLabel, setItemLabel] = useState("");
+  const [selectedItemId, setSelectedItemId] = useState("m-5");
+  const [saleQty, setSaleQty] = useState("1");
   const [paymentMethod, setPaymentMethod] = useState("CASH");
-  const [baseAmount, setBaseAmount] = useState("");
-  const [includesService, setIncludesService] = useState(true);
+  const [includesService, setIncludesService] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
 
+  // Owner & Cashier forms
   const [newStationAm, setNewStationAm] = useState("");
   const [newStationPin, setNewStationPin] = useState("8888");
   const [newDish, setNewDish] = useState("");
   const [newDishStation, setNewDishStation] = useState("KITCHEN");
   const [newPrice, setNewPrice] = useState("");
   const [waiterTarget, setWaiterTarget] = useState("ትግስት");
-  const [startBono, setStartBono] = useState("1");
-  const [endBono, setEndBono] = useState("50");
-  const [bonoValue, setBonoValue] = useState("5000");
+  const [allocItemId, setAllocItemId] = useState("m-5");
+  const [allocQty, setAllocQty] = useState("10");
   const [newRestName, setNewRestName] = useState("");
   const [newRestTin, setNewRestTin] = useState("");
 
@@ -45,15 +44,13 @@ export default function App() {
 
   useEffect(() => {
     initTelegramMiniApp();
-    ensureDefaultData().then(() => {
-      if (user?.name) getNextBonoNumber(restaurantId, TODAY(), user.name.toLowerCase()).then(setBonoNo);
-    });
-  }, [restaurantId, user?.name]);
+    ensureDefaultData();
+  }, []);
 
   const stations = useLiveQuery(() => localDb.stations.toArray(), []) || [];
   const menuItems = useLiveQuery(() => localDb.menuItems.toArray(), []) || [];
+  const allocations = useLiveQuery(() => localDb.bonoAllocations.toArray(), []) || [];
   const receipts = useLiveQuery(() => localDb.receipts.reverse().toArray(), []) || [];
-  const bonoBatches = useLiveQuery(() => localDb.bonoBatches.toArray(), []) || [];
   const restaurants = useLiveQuery(() => localDb.restaurants.toArray(), []) || [];
 
   const stationLabel = (code) => {
@@ -61,7 +58,12 @@ export default function App() {
     return found ? (lang === "am" ? found.nameAm : found.nameEn) : code;
   };
 
-  const calc = calculateForward({ baseAmount: Number(baseAmount || 0), includesService });
+  const selectedItem = menuItems.find((m) => m.id === selectedItemId) || menuItems[0];
+  const calc = calculateTotal({
+    unitPrice: selectedItem?.unitPrice || 0,
+    quantity: Number(saleQty || 1),
+    includesService
+  });
   const pendingCount = receipts.filter((r) => r.syncStatus === "PENDING").length;
   const activeChannel = isTelegramMiniApp() ? "TELEGRAM" : "WEB";
 
@@ -83,15 +85,9 @@ export default function App() {
     setStatusMsg("");
   }
 
-  function pickMenuItem(m) {
-    setBaseAmount(String((Number(baseAmount || 0) + m.unitPrice).toFixed(2)));
-    setStationCode(m.stationCode || "KITCHEN");
-    setItemLabel((prev) => (prev ? `${prev}, ${lang === "am" ? m.nameAm : m.nameEn}` : lang === "am" ? m.nameAm : m.nameEn));
-  }
-
   async function saveOfflineSale(e) {
     e.preventDefault();
-    if (calc.baseAmount <= 0) return;
+    if (!selectedItem || Number(saleQty) <= 0) return;
     await localDb.receipts.add({
       id: crypto.randomUUID(),
       restaurantId,
@@ -99,20 +95,20 @@ export default function App() {
       waiterId: user.id,
       waiterName: user.name,
       tableNumber: tableNo,
-      bonoNumber: bonoNo,
-      stationCode,
+      menuItemId: selectedItem.id,
+      itemLabel: lang === "am" ? selectedItem.nameAm : selectedItem.nameEn,
+      quantity: Number(saleQty),
+      unitPrice: selectedItem.unitPrice,
+      stationCode: selectedItem.stationCode,
       stationStatus: "PENDING",
-      itemLabel,
       paymentMethod,
       channel: activeChannel,
       ...calc,
       syncStatus: "PENDING",
       createdAtMs: Date.now()
     });
-    setBaseAmount("");
-    setItemLabel("");
+    setSaleQty("1");
     setStatusMsg(t.savedOffline);
-    setBonoNo(await getNextBonoNumber(restaurantId, TODAY(), user.name.toLowerCase()));
   }
 
   async function markStationDone(id) {
@@ -126,6 +122,29 @@ export default function App() {
     } catch (err) {
       setStatusMsg(err.message);
     }
+  }
+
+  async function handleAllocateBono(isExtra) {
+    if ((role !== "OWNER" && role !== "CASHIER") || Number(allocQty) <= 0) return;
+    const item = menuItems.find((m) => m.id === allocItemId) || menuItems[0];
+    if (!item) return;
+    const payload = {
+      id: crypto.randomUUID(),
+      restaurantId,
+      shiftDate: TODAY(),
+      waiterName: waiterTarget.trim(),
+      menuItemId: item.id,
+      itemName: lang === "am" ? item.nameAm : item.nameEn,
+      quantityIssued: Number(allocQty),
+      isExtra
+    };
+    await localDb.bonoAllocations.add(payload);
+    fetch("/api/bono/allocate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      body: JSON.stringify(payload)
+    }).catch(() => {});
+    setStatusMsg(`${isExtra ? t.addExtraBonoBtn : t.issueBonoBtn}: ${payload.itemName} (+${payload.quantityIssued})`);
   }
 
   async function handleAddStation(e) {
@@ -155,21 +174,6 @@ export default function App() {
     }).catch(() => {});
     setNewDish("");
     setNewPrice("");
-  }
-
-  async function handleIssueBono(e) {
-    e.preventDefault();
-    if (role !== "OWNER" && role !== "CASHIER") return;
-    await localDb.bonoBatches.add({
-      id: crypto.randomUUID(),
-      restaurantId,
-      shiftDate: TODAY(),
-      waiterId: waiterTarget.toLowerCase(),
-      waiterName: waiterTarget,
-      startNumber: Number(startBono),
-      endNumber: Number(endBono),
-      issuedValue: Number(bonoValue)
-    });
   }
 
   async function handleAddRestaurant(e) {
@@ -210,8 +214,18 @@ export default function App() {
 
   const isStationRole = role === "STATION";
   const stationQueue = receipts.filter((r) => r.stationCode === user.stationCode);
-  const issuedForWaiter = bonoBatches.filter((b) => b.waiterName === user.name).reduce((s, b) => s + b.issuedValue, 0);
-  const soldForWaiter = receipts.filter((r) => r.waiterName === user.name).reduce((s, r) => s + r.totalAmount, 0);
+
+  // Per-product bono balance for the logged-in Waitress (or selected Waitress for Owner/Cashier)
+  const targetWaiter = role === "WAITRESS" ? user.name : waiterTarget;
+  const waiterAllocItems = menuItems.map((m) => {
+    const issued = allocations
+      .filter((a) => a.waiterName === targetWaiter && a.menuItemId === m.id)
+      .reduce((s, a) => s + Number(a.quantityIssued), 0);
+    const sold = receipts
+      .filter((r) => r.waiterName === targetWaiter && r.menuItemId === m.id)
+      .reduce((s, r) => s + Number(r.quantity || 1), 0);
+    return { item: m, issued, sold, remaining: issued - sold };
+  }).filter((row) => row.issued > 0 || row.sold > 0);
 
   return (
     <>
@@ -258,14 +272,14 @@ export default function App() {
             <h3>{stationLabel(user.stationCode)} — {t.stationQueueTitle}</h3>
             <table>
               <thead>
-                <tr><th>{t.bonoNo}</th><th>{t.roles.WAITRESS}</th><th>{t.dishName}</th><th></th></tr>
+                <tr><th>{t.roles.WAITRESS}</th><th>{t.dishName}</th><th>{t.qtyLabel}</th><th></th></tr>
               </thead>
               <tbody>
                 {stationQueue.map((r) => (
                   <tr key={r.id}>
-                    <td><strong>{r.bonoNumber}</strong></td>
                     <td>{r.waiterName} ({r.tableNumber || "-"})</td>
-                    <td>{r.itemLabel || `${r.totalAmount.toFixed(2)} ETB`}</td>
+                    <td>{r.itemLabel}</td>
+                    <td><strong>{r.quantity || 1}</strong></td>
                     <td>
                       {r.stationStatus === "DONE" ? (
                         <span className="badge-synced">{t.doneLabel}</span>
@@ -281,77 +295,111 @@ export default function App() {
         )}
 
         {role === "WAITRESS" && (
-          <div className="card">
-            <div className="row space-between">
-              <h3 style={{ margin: 0 }}>{t.waiterPos}</h3>
-              <small style={{ color: "var(--text-secondary)" }}>{t.remainingBono}: <strong>{Math.max(0, issuedForWaiter - soldForWaiter).toFixed(2)}</strong></small>
+          <>
+            <div className="card">
+              <h3 style={{ marginTop: 0 }}>{t.myBonoBalance}</h3>
+              <table>
+                <thead>
+                  <tr><th>{t.dishName}</th><th>{t.issuedCol}</th><th>{t.soldCol}</th><th>{t.remainingCol}</th></tr>
+                </thead>
+                <tbody>
+                  {waiterAllocItems.map(({ item, issued, sold, remaining }) => (
+                    <tr key={item.id}>
+                      <td>{lang === "am" ? item.nameAm : item.nameEn}</td>
+                      <td>{issued}</td>
+                      <td>{sold}</td>
+                      <td><strong style={{ color: remaining <= 2 ? "var(--tertiary)" : "var(--secondary)" }}>{remaining}</strong></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            <div className="row" style={{ margin: "12px 0" }}>
-              {menuItems.filter((m) => m.active).map((m) => (
-                <button key={m.id} className="btn-chip" onClick={() => pickMenuItem(m)}>
-                  + {lang === "am" ? m.nameAm : m.nameEn} ({m.unitPrice})
+
+            <div className="card">
+              <h3 style={{ marginTop: 0 }}>{t.waiterPos}</h3>
+              <form onSubmit={saveOfflineSale} className="row">
+                <select value={selectedItemId} onChange={(e) => setSelectedItemId(e.target.value)}>
+                  {menuItems.filter((m) => m.active).map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {lang === "am" ? m.nameAm : m.nameEn} ({m.unitPrice} ETB)
+                    </option>
+                  ))}
+                </select>
+                <input type="number" min="1" placeholder={t.qtyLabel} value={saleQty} onChange={(e) => setSaleQty(e.target.value)} />
+                <input placeholder={t.tableNo} value={tableNo} onChange={(e) => setTableNo(e.target.value)} />
+                <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+                  <option value="CASH">{t.payments.CASH}</option>
+                  <option value="TELEBIRR">{t.payments.TELEBIRR}</option>
+                  <option value="CBE_BIRR">{t.payments.CBE_BIRR}</option>
+                </select>
+                <label className="row" style={{ fontSize: "13.5px" }}>
+                  <input type="checkbox" checked={includesService} onChange={(e) => setIncludesService(e.target.checked)} style={{ flex: "none" }} /> {t.serviceCharge}
+                </label>
+                <button type="submit" className="btn-primary" style={{ width: "100%" }}>
+                  {t.saveSale} — {calc.totalAmount.toFixed(2)} ETB
                 </button>
-              ))}
+              </form>
             </div>
-            <form onSubmit={saveOfflineSale} className="row">
-              <input placeholder={t.tableNo} value={tableNo} onChange={(e) => setTableNo(e.target.value)} />
-              <input placeholder={t.bonoNo} value={bonoNo} onChange={(e) => setBonoNo(e.target.value)} />
-              <select value={stationCode} onChange={(e) => setStationCode(e.target.value)}>
-                {stations.filter((s) => s.active).map((s) => (
-                  <option key={s.code} value={s.code}>{lang === "am" ? s.nameAm : s.nameEn}</option>
-                ))}
-              </select>
-              <input type="number" step="0.01" placeholder={t.basePrice} value={baseAmount} onChange={(e) => setBaseAmount(e.target.value)} />
-              <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
-                <option value="CASH">{t.payments.CASH}</option>
-                <option value="TELEBIRR">{t.payments.TELEBIRR}</option>
-                <option value="CBE_BIRR">{t.payments.CBE_BIRR}</option>
-              </select>
-              <label className="row" style={{ fontSize: "13.5px" }}>
-                <input type="checkbox" checked={includesService} onChange={(e) => setIncludesService(e.target.checked)} style={{ flex: "none" }} /> {t.serviceCharge}
-              </label>
-              <button type="submit" className="btn-primary" style={{ width: "100%" }}>
-                {t.saveSale} — {calc.totalAmount.toFixed(2)} ETB
-              </button>
-            </form>
-          </div>
+          </>
         )}
 
         {(role === "CASHIER" || role === "OWNER") && (
           <>
             <div className="card">
+              <h3>{t.issueBonoTitle}</h3>
+              <div className="row">
+                <input placeholder={t.roles.WAITRESS} value={waiterTarget} onChange={(e) => setWaiterTarget(e.target.value)} />
+                <select value={allocItemId} onChange={(e) => setAllocItemId(e.target.value)}>
+                  {menuItems.filter((m) => m.active).map((m) => (
+                    <option key={m.id} value={m.id}>{lang === "am" ? m.nameAm : m.nameEn}</option>
+                  ))}
+                </select>
+                <input type="number" min="1" placeholder={t.bonoQty} value={allocQty} onChange={(e) => setAllocQty(e.target.value)} />
+                <button type="button" className="btn-primary" onClick={() => handleAllocateBono(false)}>{t.issueBonoBtn}</button>
+                <button type="button" className="btn-accent" onClick={() => handleAllocateBono(true)}>{t.addExtraBonoBtn}</button>
+              </div>
+              {waiterAllocItems.length > 0 && (
+                <table>
+                  <thead>
+                    <tr><th>{t.dishName}</th><th>{t.issuedCol}</th><th>{t.soldCol}</th><th>{t.remainingCol}</th></tr>
+                  </thead>
+                  <tbody>
+                    {waiterAllocItems.map(({ item, issued, sold, remaining }) => (
+                      <tr key={item.id}>
+                        <td>{lang === "am" ? item.nameAm : item.nameEn}</td>
+                        <td>{issued}</td>
+                        <td>{sold}</td>
+                        <td><strong>{remaining}</strong></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            <div className="card">
               <h3>{t.reconcileTitle}</h3>
               <table>
                 <thead>
-                  <tr><th>{t.roles.STATION}</th><th>{t.bonoNo}</th><th>{t.doneLabel}</th><th>{t.totalBill}</th></tr>
+                  <tr><th>{t.roles.STATION}</th><th>{t.qtyLabel}</th><th>{t.doneLabel}</th><th>{t.totalBill}</th></tr>
                 </thead>
                 <tbody>
                   {stations.filter((s) => s.active).map((st) => {
                     const list = receipts.filter((r) => r.stationCode === st.code);
-                    const done = list.filter((r) => r.stationStatus === "DONE").length;
+                    const totalQty = list.reduce((s, r) => s + Number(r.quantity || 1), 0);
+                    const doneQty = list.filter((r) => r.stationStatus === "DONE").reduce((s, r) => s + Number(r.quantity || 1), 0);
                     const sum = list.reduce((s, r) => s + r.totalAmount, 0);
                     return (
                       <tr key={st.code}>
                         <td><strong>{lang === "am" ? st.nameAm : st.nameEn}</strong></td>
-                        <td>{list.length}</td>
-                        <td>{done} / {list.length}</td>
+                        <td>{totalQty}</td>
+                        <td>{doneQty} / {totalQty}</td>
                         <td><strong>{sum.toFixed(2)} ETB</strong></td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
-            </div>
-
-            <div className="card">
-              <h3>{t.issueBonoTitle}</h3>
-              <form onSubmit={handleIssueBono} className="row">
-                <input placeholder={t.roles.WAITRESS} value={waiterTarget} onChange={(e) => setWaiterTarget(e.target.value)} />
-                <input type="number" placeholder={t.startBono} value={startBono} onChange={(e) => setStartBono(e.target.value)} />
-                <input type="number" placeholder={t.endBono} value={endBono} onChange={(e) => setEndBono(e.target.value)} />
-                <input type="number" placeholder={t.bonoValue} value={bonoValue} onChange={(e) => setBonoValue(e.target.value)} />
-                <button type="submit" className="btn-primary">{t.issueBonoBtn}</button>
-              </form>
             </div>
           </>
         )}
@@ -387,14 +435,14 @@ export default function App() {
           <h3 style={{ marginTop: 0 }}>{t.receiptsLog}</h3>
           <table>
             <thead>
-              <tr><th>{t.roles.WAITRESS}</th><th>{t.bonoNo}</th><th>{t.roles.STATION}</th><th>{t.totalBill}</th><th>{t.syncNow}</th></tr>
+              <tr><th>{t.roles.WAITRESS}</th><th>{t.dishName}</th><th>{t.qtyLabel}</th><th>{t.totalBill}</th><th>{t.syncNow}</th></tr>
             </thead>
             <tbody>
               {receipts.map((r) => (
                 <tr key={r.id}>
                   <td>{r.waiterName}</td>
-                  <td>{r.bonoNumber}</td>
-                  <td>{stationLabel(r.stationCode)}</td>
+                  <td>{r.itemLabel}</td>
+                  <td>{r.quantity || 1}</td>
                   <td><strong>{r.totalAmount.toFixed(2)}</strong></td>
                   <td><span className={r.syncStatus === "PENDING" ? "badge-pending" : "badge-synced"}>{r.syncStatus === "PENDING" ? t.statusPending : t.statusSynced}</span></td>
                 </tr>

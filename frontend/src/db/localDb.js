@@ -1,14 +1,14 @@
 import Dexie from "dexie";
 
-export const localDb = new Dexie("BonoAddisDB_v4");
+export const localDb = new Dexie("BonoAddisDB_v5");
 
 localDb.version(1).stores({
   restaurants: "id, status",
   stations: "id, restaurantId, code, active",
   staffUsers: "id, restaurantId, name, role, stationCode",
   menuItems: "id, restaurantId, stationCode, active",
-  bonoBatches: "id, restaurantId, shiftDate, waiterId",
-  receipts: "id, restaurantId, shiftDate, waiterId, stationCode, stationStatus, syncStatus, createdAtMs"
+  bonoAllocations: "id, restaurantId, shiftDate, waiterName, menuItemId",
+  receipts: "id, restaurantId, shiftDate, waiterName, menuItemId, stationCode, stationStatus, syncStatus, createdAtMs"
 });
 
 export async function ensureDefaultData() {
@@ -35,11 +35,13 @@ export async function ensureDefaultData() {
       { id: "m-7", restaurantId: "rest-1", nameEn: "Standard Room", nameAm: "መደበኛ ክፍል", stationCode: "ROOMS", unitPrice: 2500, active: true }
     ]);
   }
-}
-
-export async function getNextBonoNumber(restaurantId, shiftDate, waiterId) {
-  const batches = await localDb.bonoBatches.where({ restaurantId, shiftDate, waiterId }).toArray();
-  const startNum = batches.length > 0 ? batches[0].startNumber : 1;
-  const usedCount = await localDb.receipts.where({ restaurantId, shiftDate, waiterId }).count();
-  return `B-${String(startNum + usedCount).padStart(3, "0")}`;
+  // Seed sample per-product bono allocations for ትግስት so the table works out of the box
+  if ((await localDb.bonoAllocations.count()) === 0) {
+    const today = new Date().toISOString().slice(0, 10);
+    await localDb.bonoAllocations.bulkAdd([
+      { id: "ba-1", restaurantId: "rest-1", shiftDate: today, waiterName: "ትግስት", menuItemId: "m-5", itemName: "ድራፍት ቢራ", quantityIssued: 20, isExtra: false },
+      { id: "ba-2", restaurantId: "rest-1", shiftDate: today, waiterName: "ትግስት", menuItemId: "m-1", itemName: "ስፔሻል ክትፎ", quantityIssued: 10, isExtra: false },
+      { id: "ba-3", restaurantId: "rest-1", shiftDate: today, waiterName: "ትግስት", menuItemId: "m-6", itemName: "ማኪያቶ", quantityIssued: 15, isExtra: false }
+    ]);
+  }
 }

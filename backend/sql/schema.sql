@@ -1,4 +1,4 @@
--- Plesk MySQL / MariaDB Multi-Tenant Schema with Dynamic Hotel/Restaurant Stations
+-- Plesk MySQL / MariaDB Schema: Per-Product Bono & VAT-Inclusive Pricing
 
 CREATE TABLE IF NOT EXISTS restaurants (
   id VARCHAR(36) PRIMARY KEY,
@@ -24,9 +24,8 @@ CREATE TABLE IF NOT EXISTS users (
   restaurant_id VARCHAR(36) NULL,
   name VARCHAR(100) NOT NULL,
   role ENUM('ADMIN', 'OWNER', 'CASHIER', 'WAITRESS', 'STATION') NOT NULL,
-  station_code VARCHAR(40) NULL, -- e.g., KITCHEN, BARISTA, COFFEE, SIGA_BET, ROOMS, or custom
+  station_code VARCHAR(40) NULL,
   pin_hash VARCHAR(255) NOT NULL,
-  telegram_id VARCHAR(64) NULL,
   active BOOLEAN DEFAULT TRUE,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -37,20 +36,20 @@ CREATE TABLE IF NOT EXISTS menu_items (
   name_en VARCHAR(120) NOT NULL,
   name_am VARCHAR(120) NOT NULL,
   station_code VARCHAR(40) NOT NULL DEFAULT 'KITCHEN',
-  unit_price DECIMAL(10, 2) NOT NULL,
+  unit_price DECIMAL(10, 2) NOT NULL, -- Owner's final VAT-inclusive price
   active BOOLEAN DEFAULT TRUE,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS bono_batches (
+CREATE TABLE IF NOT EXISTS bono_allocations (
   id VARCHAR(36) PRIMARY KEY,
   restaurant_id VARCHAR(36) NOT NULL,
   shift_date VARCHAR(20) NOT NULL,
-  waiter_id VARCHAR(36) NOT NULL,
   waiter_name VARCHAR(100) NOT NULL,
-  start_number INT NOT NULL DEFAULT 1,
-  end_number INT NOT NULL DEFAULT 50,
-  issued_value DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+  menu_item_id VARCHAR(36) NOT NULL,
+  item_name VARCHAR(120) NOT NULL,
+  quantity_issued INT NOT NULL,
+  is_extra BOOLEAN DEFAULT FALSE,
   issued_by VARCHAR(100) NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -62,17 +61,16 @@ CREATE TABLE IF NOT EXISTS sales_receipts (
   waiter_id VARCHAR(36) NOT NULL,
   waiter_name VARCHAR(100) NOT NULL,
   table_number VARCHAR(30) DEFAULT '',
-  bono_number VARCHAR(40) DEFAULT '',
+  menu_item_id VARCHAR(36) NOT NULL,
+  item_label VARCHAR(160) NOT NULL,
+  quantity INT NOT NULL DEFAULT 1,
   station_code VARCHAR(40) NOT NULL DEFAULT 'KITCHEN',
   station_status ENUM('PENDING', 'DONE') NOT NULL DEFAULT 'PENDING',
-  item_label VARCHAR(160) DEFAULT '',
   payment_method ENUM('CASH', 'TELEBIRR', 'CBE_BIRR') DEFAULT 'CASH',
   channel ENUM('APK', 'TELEGRAM', 'WEB') DEFAULT 'WEB',
-  base_amount DECIMAL(12, 2) NOT NULL,
-  service_amount DECIMAL(12, 2) NOT NULL,
-  vat_amount DECIMAL(12, 2) NOT NULL,
+  unit_price DECIMAL(12, 2) NOT NULL,
+  service_amount DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
   total_amount DECIMAL(12, 2) NOT NULL,
-  includes_service BOOLEAN DEFAULT TRUE,
   is_settled BOOLEAN DEFAULT FALSE,
   created_at_ms BIGINT NOT NULL,
   synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -102,8 +100,8 @@ INSERT IGNORE INTO users (id, restaurant_id, name, role, station_code, pin_hash)
 INSERT IGNORE INTO menu_items (id, restaurant_id, name_en, name_am, station_code, unit_price) VALUES
   ('m-1', 'rest-1', 'Special Kitfo', 'ስፔሻል ክትፎ', 'KITCHEN', 650.00),
   ('m-2', 'rest-1', 'Doro Wat', 'ዶሮ ወጥ', 'KITCHEN', 700.00),
-  ('m-3', 'rest-1', '1kg Kurt / Tere Siga', '1 ኪሎ ቁርጥ', 'SIGA_BET', 1400.00),
+  ('m-3', 'rest-1', '1kg Kurt', '1 ኪሎ ቁርጥ', 'SIGA_BET', 1400.00),
   ('m-4', 'rest-1', 'Shekla Tibs', 'ሸክላ ጥብስ', 'SIGA_BET', 850.00),
   ('m-5', 'rest-1', 'Draft Beer', 'ድራፍት ቢራ', 'BARISTA', 120.00),
   ('m-6', 'rest-1', 'Macchiato', 'ማኪያቶ', 'COFFEE', 75.00),
-  ('m-7', 'rest-1', 'Standard Room (1 Night)', 'መደበኛ ክፍል (1 ሌሊት)', 'ROOMS', 2500.00);
+  ('m-7', 'rest-1', 'Standard Room', 'መደበኛ ክፍል', 'ROOMS', 2500.00);

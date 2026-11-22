@@ -44,7 +44,6 @@ app.post("/api/admin/restaurants", requireAuth, requireRole("ADMIN"), async (req
   res.status(201).json({ id: restId, name, status: "ACTIVE" });
 });
 
-// DYNAMIC SERVICE STATIONS (Owner can add ስጋ ቤት, ክፍል, ስፓ, etc.)
 app.get("/api/stations", requireAuth, async (req, res) => {
   const [rows] = await pool.query(
     "SELECT id, restaurant_id AS restaurantId, code, name_am AS nameAm, name_en AS nameEn, active FROM service_stations WHERE restaurant_id = ? AND active = TRUE",
@@ -57,15 +56,8 @@ app.post("/api/stations", requireAuth, requireRole("OWNER"), async (req, res) =>
   const { nameAm, nameEn = "", staffPin = "8888" } = req.body;
   const id = crypto.randomUUID();
   const code = (nameEn || nameAm).toUpperCase().replace(/[^A-Z0-9]+/g, "_") || `ST_${Date.now()}`;
-  await pool.query(
-    "INSERT INTO service_stations (id, restaurant_id, code, name_am, name_en, active) VALUES (?, ?, ?, ?, ?, TRUE)",
-    [id, req.user.restaurantId, code, nameAm, nameEn || nameAm]
-  );
-  // Automatically create a staff PIN login for the new station
-  await pool.query(
-    "INSERT INTO users (id, restaurant_id, name, role, station_code, pin_hash, active) VALUES (?, ?, ?, 'STATION', ?, ?, TRUE)",
-    [crypto.randomUUID(), req.user.restaurantId, nameAm, code, hashPin(staffPin)]
-  );
+  await pool.query("INSERT INTO service_stations (id, restaurant_id, code, name_am, name_en, active) VALUES (?, ?, ?, ?, ?, TRUE)", [id, req.user.restaurantId, code, nameAm, nameEn || nameAm]);
+  await pool.query("INSERT INTO users (id, restaurant_id, name, role, station_code, pin_hash, active) VALUES (?, ?, ?, 'STATION', ?, ?, TRUE)", [crypto.randomUUID(), req.user.restaurantId, nameAm, code, hashPin(staffPin)]);
   res.status(201).json({ id, restaurantId: req.user.restaurantId, code, nameAm, nameEn: nameEn || nameAm, active: true });
 });
 
@@ -87,6 +79,16 @@ app.post("/api/menu", requireAuth, requireRole("OWNER"), async (req, res) => {
   res.status(201).json({ id, restaurantId: req.user.restaurantId, nameEn: nameEn || nameAm, nameAm, stationCode, unitPrice: Number(unitPrice), active: true });
 });
 
+app.post("/api/bono/allocate", requireAuth, requireRole("OWNER", "CASHIER"), async (req, res) => {
+  const { shiftDate, waiterName, menuItemId, itemName, quantityIssued, isExtra = false } = req.body;
+  const id = crypto.randomUUID();
+  await pool.query(
+    "INSERT INTO bono_allocations (id, restaurant_id, shift_date, waiter_name, menu_item_id, item_name, quantity_issued, is_extra, issued_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    [id, req.user.restaurantId, shiftDate, waiterName, menuItemId, itemName, Number(quantityIssued), Boolean(isExtra), req.user.name]
+  );
+  res.status(201).json({ id, shiftDate, waiterName, menuItemId, itemName, quantityIssued: Number(quantityIssued), isExtra: Boolean(isExtra) });
+});
+
 app.post("/api/sync/sales", requireAuth, async (req, res) => {
   const { receipts = [] } = req.body;
   const conn = await pool.getConnection();
@@ -96,14 +98,15 @@ app.post("/api/sync/sales", requireAuth, async (req, res) => {
     for (const r of receipts) {
       await conn.query(
         `INSERT INTO sales_receipts
-         (id, restaurant_id, shift_date, waiter_id, waiter_name, table_number, bono_number, station_code, station_status, item_label, payment_method, channel, base_amount, service_amount, vat_amount, total_amount, includes_service, created_at_ms)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         (id, restaurant_id, shift_date, waiter_id, waiter_name, table_number, menu_item_id, item_label, quantity, station_code, station_status, payment_method, channel, unit_price, service_amount, total_amount, created_at_ms)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE station_status = VALUES(station_status)`,
         [
           r.id, req.user.restaurantId, r.shiftDate, r.waiterId || req.user.userId, r.waiterName || req.user.name,
-          r.tableNumber || "", r.bonoNumber || "", r.stationCode || "KITCHEN", r.stationStatus || "PENDING", r.itemLabel || "",
-          r.paymentMethod || "CASH", r.channel || "WEB", Number(r.baseAmount).toFixed(2), Number(r.serviceAmount).toFixed(2),
-          Number(r.vatAmount).toFixed(2), Number(r.totalAmount).toFixed(2), Boolean(r.includesService), Number(r.createdAtMs || Date.now())
+          r.tableNumber || "", r.menuItemId || "", r.itemLabel || "", Number(r.quantity || 1),
+          r.stationCode || "KITCHEN", r.stationStatus || "PENDING", r.paymentMethod || "CASH", r.channel || "WEB",
+          Number(r.unitPrice || 0).toFixed(2), Number(r.serviceAmount || 0).toFixed(2), Number(r.totalAmount).toFixed(2),
+          Number(r.createdAtMs || Date.now())
         ]
       );
       syncedIds.push(r.id);

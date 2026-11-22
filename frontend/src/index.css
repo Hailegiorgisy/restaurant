@@ -12,7 +12,6 @@
   --secondary-container: #D7EED9;
   --tertiary: #D95338;
   --outline: #C0B2A4;
-  --receipt-paper: #FFFDF8;
   --receipt-dotted: #D9CFC4;
 }
 
@@ -30,7 +29,6 @@
     --secondary-container: #2E7D32;
     --tertiary: #D95338;
     --outline: #7A6B60;
-    --receipt-paper: #241C16;
     --receipt-dotted: #473A30;
   }
 }
