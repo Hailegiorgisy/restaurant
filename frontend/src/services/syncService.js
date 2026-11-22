@@ -18,12 +18,22 @@ export async function syncPendingReceipts(restaurantId = "rest-1") {
     synced = data.count;
   }
 
-  const menuRes = await fetch("/api/menu", { headers });
+  const [menuRes, stRes] = await Promise.all([
+    fetch("/api/menu", { headers }),
+    fetch("/api/stations", { headers })
+  ]);
   if (menuRes.ok) {
     const items = await menuRes.json();
     if (items.length > 0) {
       await localDb.menuItems.where("restaurantId").equals(restaurantId).delete();
       await localDb.menuItems.bulkAdd(items);
+    }
+  }
+  if (stRes.ok) {
+    const sts = await stRes.json();
+    if (sts.length > 0) {
+      await localDb.stations.where("restaurantId").equals(restaurantId).delete();
+      await localDb.stations.bulkAdd(sts);
     }
   }
   return { synced };

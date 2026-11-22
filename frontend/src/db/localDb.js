@@ -1,26 +1,38 @@
 import Dexie from "dexie";
 
-export const localDb = new Dexie("BonoAddisDB_v3");
+export const localDb = new Dexie("BonoAddisDB_v4");
 
 localDb.version(1).stores({
   restaurants: "id, status",
-  menuItems: "id, restaurantId, station, active",
+  stations: "id, restaurantId, code, active",
+  staffUsers: "id, restaurantId, name, role, stationCode",
+  menuItems: "id, restaurantId, stationCode, active",
   bonoBatches: "id, restaurantId, shiftDate, waiterId",
-  receipts: "id, restaurantId, shiftDate, waiterId, station, stationStatus, syncStatus, createdAtMs"
+  receipts: "id, restaurantId, shiftDate, waiterId, stationCode, stationStatus, syncStatus, createdAtMs"
 });
 
 export async function ensureDefaultData() {
   if ((await localDb.restaurants.count()) === 0) {
-    await localDb.restaurants.add({ id: "rest-1", name: "Addis Taste Restaurant", tinNumber: "0012345678", status: "ACTIVE" });
+    await localDb.restaurants.add({ id: "rest-1", name: "Addis Taste Hotel & Restaurant", tinNumber: "0012345678", status: "ACTIVE" });
+  }
+  if ((await localDb.stations.count()) === 0) {
+    await localDb.stations.bulkAdd([
+      { id: "st-1", restaurantId: "rest-1", code: "KITCHEN", nameAm: "ወጥ ቤት", nameEn: "Kitchen", active: true },
+      { id: "st-2", restaurantId: "rest-1", code: "BARISTA", nameAm: "ባሪስታ", nameEn: "Barista / Bar", active: true },
+      { id: "st-3", restaurantId: "rest-1", code: "COFFEE", nameAm: "ቡና ቤት", nameEn: "Coffee", active: true },
+      { id: "st-4", restaurantId: "rest-1", code: "SIGA_BET", nameAm: "ስጋ ቤት", nameEn: "Siga Bet (Butcher)", active: true },
+      { id: "st-5", restaurantId: "rest-1", code: "ROOMS", nameAm: "ክፍል / ሆቴል", nameEn: "Hotel Rooms", active: true }
+    ]);
   }
   if ((await localDb.menuItems.count()) === 0) {
     await localDb.menuItems.bulkAdd([
-      { id: "m-1", restaurantId: "rest-1", nameEn: "Special Kitfo", nameAm: "ስፔሻል ክትፎ", station: "KITCHEN", unitPrice: 650, active: true },
-      { id: "m-2", restaurantId: "rest-1", nameEn: "Doro Wat", nameAm: "ዶሮ ወጥ", station: "KITCHEN", unitPrice: 700, active: true },
-      { id: "m-3", restaurantId: "rest-1", nameEn: "Draft Beer", nameAm: "ድራፍት ቢራ", station: "BARISTA", unitPrice: 120, active: true },
-      { id: "m-4", restaurantId: "rest-1", nameEn: "Bottle Beer", nameAm: "ቢራ", station: "BARISTA", unitPrice: 130, active: true },
-      { id: "m-5", restaurantId: "rest-1", nameEn: "Macchiato", nameAm: "ማኪያቶ", station: "COFFEE", unitPrice: 75, active: true },
-      { id: "m-6", restaurantId: "rest-1", nameEn: "Buna", nameAm: "ቡና", station: "COFFEE", unitPrice: 50, active: true }
+      { id: "m-1", restaurantId: "rest-1", nameEn: "Special Kitfo", nameAm: "ስፔሻል ክትፎ", stationCode: "KITCHEN", unitPrice: 650, active: true },
+      { id: "m-2", restaurantId: "rest-1", nameEn: "Doro Wat", nameAm: "ዶሮ ወጥ", stationCode: "KITCHEN", unitPrice: 700, active: true },
+      { id: "m-3", restaurantId: "rest-1", nameEn: "1kg Kurt", nameAm: "1 ኪሎ ቁርጥ", stationCode: "SIGA_BET", unitPrice: 1400, active: true },
+      { id: "m-4", restaurantId: "rest-1", nameEn: "Shekla Tibs", nameAm: "ሸክላ ጥብስ", stationCode: "SIGA_BET", unitPrice: 850, active: true },
+      { id: "m-5", restaurantId: "rest-1", nameEn: "Draft Beer", nameAm: "ድራፍት ቢራ", stationCode: "BARISTA", unitPrice: 120, active: true },
+      { id: "m-6", restaurantId: "rest-1", nameEn: "Macchiato", nameAm: "ማኪያቶ", stationCode: "COFFEE", unitPrice: 75, active: true },
+      { id: "m-7", restaurantId: "rest-1", nameEn: "Standard Room", nameAm: "መደበኛ ክፍል", stationCode: "ROOMS", unitPrice: 2500, active: true }
     ]);
   }
 }

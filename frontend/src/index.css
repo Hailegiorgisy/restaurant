@@ -38,7 +38,7 @@
 * { box-sizing: border-box; font-family: "Noto Sans Ethiopic", system-ui, -apple-system, sans-serif; }
 body { margin: 0; background: var(--bg); color: var(--text-primary); font-size: 15px; line-height: 1.5; }
 .app-header { background: var(--surface); border-bottom: 1px solid var(--outline); padding: 10px 14px; position: sticky; top: 0; z-index: 10; }
-.container { max-width: 760px; margin: 0 auto; padding: 14px; }
+.container { max-width: 780px; margin: 0 auto; padding: 14px; }
 .card { background: var(--surface); border: 1px solid var(--receipt-dotted); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .space-between { justify-content: space-between; }

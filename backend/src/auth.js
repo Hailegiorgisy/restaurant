@@ -19,7 +19,7 @@ export function verifyPin(pin, storedHash) {
 
 export function signUserToken(user) {
   return jwt.sign(
-    { userId: user.id, restaurantId: user.restaurant_id, role: user.role, name: user.name },
+    { userId: user.id, restaurantId: user.restaurant_id, role: user.role, stationCode: user.station_code, name: user.name },
     JWT_SECRET,
     { expiresIn: "7d" }
   );
