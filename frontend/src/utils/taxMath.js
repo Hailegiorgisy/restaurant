@@ -8,5 +8,5 @@ export function calculateForward({ baseAmount, serviceRate = 0.10, vatRate = 0.1
   const taxable = vatOnService ? round2(base + serviceAmount) : base;
   const vatAmount = round2(taxable * vatRate);
   const totalAmount = round2(base + serviceAmount + vatAmount);
-  return { baseAmount: base, serviceAmount, vatAmount, totalAmount, includesService, vatOnService };
+  return { baseAmount: base, serviceAmount, vatAmount, totalAmount, includesService };
 }
