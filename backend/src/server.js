@@ -1,6 +1,8 @@
 import express from "express";
 import cors from "cors";
 import crypto from "node:crypto";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { pool } from "./db.js";
 import { hashPin, verifyPin, signUserToken, requireAuth, requireRole } from "./auth.js";
 
@@ -121,5 +123,13 @@ app.post("/api/sync/sales", requireAuth, async (req, res) => {
   }
 });
 
+// Serve React frontend/dist on the same single subdomain
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const frontendDist = path.resolve(__dirname, "../../frontend/dist");
+app.use(express.static(frontendDist));
+app.get("*", (_req, res) => {
+  res.sendFile(path.join(frontendDist, "index.html"));
+});
+
 const port = Number(process.env.PORT || 4000);
-app.listen(port, () => console.log(`Bono Addis API running on port ${port}`));
+app.listen(port, () => console.log(`Bono Addis API + Frontend running on port ${port}`));
