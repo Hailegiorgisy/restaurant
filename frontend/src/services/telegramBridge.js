@@ -11,7 +11,7 @@ export function initTelegramMiniApp() {
       tg.setHeaderColor("#1E1713");
       tg.setBackgroundColor("#1E1713");
     } catch {
-      // Older Telegram clients may ignore custom header colors
+      // Ignore
     }
     return tg.initDataUnsafe?.user || null;
   }
@@ -22,6 +22,6 @@ export function triggerTelegramHaptic(type = "success") {
   try {
     window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred(type);
   } catch {
-    // Ignore outside Telegram
+    // Ignore
   }
 }

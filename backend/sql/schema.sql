@@ -1,4 +1,4 @@
--- Plesk Shared MySQL / MariaDB Schema (All tables prefixed with bono_)
+-- Plesk Shared MySQL / MariaDB Schema (v2.6, all tables prefixed with bono_)
 
 CREATE TABLE IF NOT EXISTS bono_restaurants (
   id VARCHAR(36) PRIMARY KEY,
@@ -54,6 +54,18 @@ CREATE TABLE IF NOT EXISTS bono_allocations (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS bono_requests (
+  id VARCHAR(36) PRIMARY KEY,
+  restaurant_id VARCHAR(36) NOT NULL,
+  shift_date VARCHAR(20) NOT NULL,
+  waiter_name VARCHAR(100) NOT NULL,
+  menu_item_id VARCHAR(36) NOT NULL,
+  item_name VARCHAR(120) NOT NULL,
+  quantity_requested INT NOT NULL,
+  status ENUM('PENDING', 'APPROVED') DEFAULT 'PENDING',
+  created_at_ms BIGINT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS bono_sales_receipts (
   id VARCHAR(36) PRIMARY KEY,
   restaurant_id VARCHAR(36) NOT NULL,
@@ -61,8 +73,10 @@ CREATE TABLE IF NOT EXISTS bono_sales_receipts (
   waiter_id VARCHAR(36) NOT NULL,
   waiter_name VARCHAR(100) NOT NULL,
   table_number VARCHAR(30) DEFAULT '',
+  turnover_no INT NOT NULL DEFAULT 1,
   menu_item_id VARCHAR(36) NOT NULL,
   item_label VARCHAR(160) NOT NULL,
+  order_note VARCHAR(255) DEFAULT '',
   quantity INT NOT NULL DEFAULT 1,
   station_code VARCHAR(40) NOT NULL DEFAULT 'KITCHEN',
   station_status ENUM('PENDING', 'DONE') NOT NULL DEFAULT 'PENDING',

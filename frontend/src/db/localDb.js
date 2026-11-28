@@ -1,6 +1,6 @@
 import Dexie from "dexie";
 
-export const localDb = new Dexie("BonoAddisDB_v5");
+export const localDb = new Dexie("BonoAddisDB_v6");
 
 localDb.version(1).stores({
   restaurants: "id, status",
@@ -8,7 +8,9 @@ localDb.version(1).stores({
   staffUsers: "id, restaurantId, name, role, stationCode",
   menuItems: "id, restaurantId, stationCode, active",
   bonoAllocations: "id, restaurantId, shiftDate, waiterName, menuItemId",
-  receipts: "id, restaurantId, shiftDate, waiterName, menuItemId, stationCode, stationStatus, syncStatus, createdAtMs"
+  bonoRequests: "id, restaurantId, shiftDate, waiterName, status, syncStatus",
+  tableSessions: "id, tableNo, turnoverNo, status",
+  receipts: "id, restaurantId, shiftDate, waiterName, tableNumber, turnoverNo, menuItemId, stationCode, stationStatus, syncStatus, createdAtMs"
 });
 
 export async function ensureDefaultData() {
@@ -35,7 +37,6 @@ export async function ensureDefaultData() {
       { id: "m-7", restaurantId: "rest-1", nameEn: "Standard Room", nameAm: "መደበኛ ክፍል", stationCode: "ROOMS", unitPrice: 2500, active: true }
     ]);
   }
-  // Seed sample per-product bono allocations for ትግስት so the table works out of the box
   if ((await localDb.bonoAllocations.count()) === 0) {
     const today = new Date().toISOString().slice(0, 10);
     await localDb.bonoAllocations.bulkAdd([
@@ -43,5 +44,14 @@ export async function ensureDefaultData() {
       { id: "ba-2", restaurantId: "rest-1", shiftDate: today, waiterName: "ትግስት", menuItemId: "m-1", itemName: "ስፔሻል ክትፎ", quantityIssued: 10, isExtra: false },
       { id: "ba-3", restaurantId: "rest-1", shiftDate: today, waiterName: "ትግስት", menuItemId: "m-6", itemName: "ማኪያቶ", quantityIssued: 15, isExtra: false }
     ]);
+  }
+  if ((await localDb.tableSessions.count()) === 0) {
+    const tables = Array.from({ length: 8 }, (_, i) => ({
+      id: `tbl-${i + 1}`,
+      tableNo: String(i + 1),
+      turnoverNo: 1,
+      status: "FREE"
+    }));
+    await localDb.tableSessions.bulkAdd(tables);
   }
 }

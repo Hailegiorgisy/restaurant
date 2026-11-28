@@ -1,12 +1,10 @@
-# ቦኖ አዲስ (Bono Addis) — Per-Product Bono & Hotel Control
+# ቦኖ አዲስ (Bono Addis) v2.6
 
-Offline-first, Amharic-first hotel & restaurant **ቦኖ** control system:
-* **VAT-Inclusive Menu Prices:** Owner enters final VAT-inclusive prices (no extra +15% VAT added).
-* **Per-Product Bono Allocation:** Owner/Cashier assigns the exact number of `ቦኖ`s per food/drink item to each waitress.
-* **Add Extra Bono (`ተጨማሪ ቦኖ`):** Top up a waitress's `ቦኖ` count mid-shift whenever she runs out.
-* **Dynamic Stations:** `ወጥ ቤት`, `ባሪስታ`, `ቡና ቤት`, `ስጋ ቤት`, `ክፍል / ሆቴል`, plus any custom station added by the Owner.
+Offline-first, Amharic-first Hotel & Restaurant **ቦኖ** control system for **Android APK**, **Telegram Mini App**, and **Plesk MySQL (`bono_*` tables)**.
 
-## Demo PINs
-* **Waitress (`ትግስት`):** `0001`
-* **Kitchen (`ወጥ ቤት`):** `3333` | **Barista (`ባሪስታ`):** `4444` | **Coffee (`ቡና ቤት`):** `5555` | **Siga Bet (`ስጋ ቤት`):** `6666` | **Rooms (`ክፍል`):** `7777`
-* **Cashier (`Cashier`):** `2222` | **Owner (`Owner`):** `1234` | **Admin (`Admin`):** `9999`
+## What's New in v2.6
+1. **Weekly Software Update Banner:** Admin/Plesk publishes `APP_VERSION` + `APK_DOWNLOAD_URL`; APK & TMA users see a one-tap update prompt.
+2. **Auto-Sync When Online:** Automatically syncs pending receipts, bono requests, and table turnovers whenever internet returns (plus manual `ላክ`).
+3. **Waitress "Request More Bono (`ተጨማሪ ቦኖ ጠይቅ`)":** Sends a live request to Owner/Cashier with one-tap **`ፍቀድ እና ስጥ`** approval.
+4. **Station Order Alarm + Notes:** Plays an offline Web Audio chime on `ወጥ ቤት` / `ባሪስታ` / `ስጋ ቤት` / `ቡና ቤት` screens with optional descriptive notes (`ማስታወሻ`).
+5. **Visual Table Grid & Turnovers (`ዙር`):** Waitresses manage multiple tables (`ጠረጴዛ 1–10`), track live bills per table, and close tables to start the next turnover.

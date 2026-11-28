@@ -1,7 +1,7 @@
 import { localDb } from "../db/localDb";
 import { apiUrl } from "./apiConfig";
 
-const STORAGE_KEY = "bonoaddis_auth_session_v5";
+const STORAGE_KEY = "bonoaddis_auth_session_v6";
 
 const OFFLINE_DEMO_USERS = [
   { id: "u-admin-1", restaurantId: null, name: "Admin", role: "ADMIN", stationCode: null, pin: "9999" },

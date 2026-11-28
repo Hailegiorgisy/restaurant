@@ -1,4 +1,4 @@
-/* Exact Dark Coffeehouse & Amber-Gold Brand Palette from Screenshot */
+/* Exact Dark Coffeehouse & Amber-Gold Brand Palette */
 :root {
   --bg: #1E1713;
   --surface: #2B221B;
@@ -6,7 +6,6 @@
   --text-primary: #F3ECE6;
   --text-secondary: #D7C9BF;
   --primary: #E69A18;
-  --primary-bright: #F7BD5C;
   --primary-container: #B57406;
   --on-primary-container: #FFECCF;
   --secondary: #4CAF50;
@@ -16,129 +15,29 @@
   --receipt-dotted: #473A30;
 }
 
-* {
-  box-sizing: border-box;
-  font-family: "Noto Sans Ethiopic", system-ui, -apple-system, sans-serif;
-}
+* { box-sizing: border-box; font-family: "Noto Sans Ethiopic", system-ui, -apple-system, sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--text-primary); font-size: 15px; line-height: 1.5; }
+.app-header { background: var(--bg); border-bottom: 1px solid var(--receipt-dotted); padding: 10px 14px; position: sticky; top: 0; z-index: 10; }
+.container { max-width: 780px; margin: 0 auto; padding: 14px; }
+.card { background: var(--surface); border: 1px solid var(--receipt-dotted); border-radius: 18px; padding: 16px; margin-bottom: 14px; }
+.update-banner { background: var(--primary-container); color: #FFF; border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.space-between { justify-content: space-between; }
+button { cursor: pointer; border: none; border-radius: 12px; padding: 9px 14px; font-weight: 600; font-size: 14px; }
+.btn-primary { background: var(--primary); color: #1E1713; }
+.btn-accent { background: var(--primary-container); color: #FFF; }
+.btn-danger { background: var(--tertiary); color: #FFF; }
+.btn-chip { background: var(--surface-variant); color: var(--text-primary); border: 1px solid var(--outline); border-radius: 12px; padding: 7px 12px; font-size: 13px; }
+input, select { padding: 10px 12px; border: 1px solid var(--outline); border-radius: 12px; background: var(--bg); color: var(--text-primary); font-size: 14px; flex: 1 1 130px; }
+table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px dashed var(--receipt-dotted); font-size: 13.5px; }
+th { color: var(--text-secondary); }
+.badge-pending { background: var(--primary-container); color: var(--on-primary-container); padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.badge-synced { background: var(--secondary-container); color: var(--secondary); padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.logo-img { width: 38px; height: 38px; border-radius: 10px; object-fit: cover; }
 
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text-primary);
-  font-size: 15px;
-  line-height: 1.5;
-}
-
-.app-header {
-  background: var(--bg);
-  border-bottom: 1px solid var(--receipt-dotted);
-  padding: 10px 14px;
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-
-.container {
-  max-width: 780px;
-  margin: 0 auto;
-  padding: 14px;
-}
-
-.card {
-  background: var(--surface);
-  border: 1px solid var(--receipt-dotted);
-  border-radius: 18px;
-  padding: 16px;
-  margin-bottom: 14px;
-}
-
-.row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.space-between {
-  justify-content: space-between;
-}
-
-button {
-  cursor: pointer;
-  border: none;
-  border-radius: 12px;
-  padding: 10px 14px;
-  font-weight: 600;
-  font-size: 14px;
-}
-
-.btn-primary {
-  background: var(--primary);
-  color: #1E1713;
-}
-
-.btn-accent {
-  background: var(--primary-container);
-  color: #FFFFFF;
-}
-
-.btn-chip {
-  background: var(--surface-variant);
-  color: var(--text-primary);
-  border: 1px solid var(--outline);
-  border-radius: 12px;
-  padding: 7px 12px;
-  font-size: 13px;
-}
-
-input, select {
-  padding: 11px 12px;
-  border: 1px solid var(--outline);
-  border-radius: 12px;
-  background: var(--bg);
-  color: var(--text-primary);
-  font-size: 14px;
-  flex: 1 1 130px;
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-top: 8px;
-}
-
-th, td {
-  text-align: left;
-  padding: 8px 6px;
-  border-bottom: 1px dashed var(--receipt-dotted);
-  font-size: 13.5px;
-}
-
-th {
-  color: var(--text-secondary);
-}
-
-.badge-pending {
-  background: var(--primary-container);
-  color: var(--on-primary-container);
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.badge-synced {
-  background: var(--secondary-container);
-  color: var(--secondary);
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.logo-img {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  object-fit: cover;
-}
+/* Visual Table Grid for Waitresses */
+.table-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(115px, 1fr)); gap: 8px; margin: 10px 0; }
+.table-tile { background: var(--surface-variant); border: 2px solid var(--outline); border-radius: 14px; padding: 10px 8px; text-align: center; color: var(--text-primary); }
+.table-tile.occupied { border-color: var(--primary); background: #3A2A16; }
+.table-tile.selected { box-shadow: 0 0 0 2px var(--primary); }
