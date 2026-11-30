@@ -29,11 +29,13 @@ jobs:
           npm install
           npm run build
           npm install @capacitor/core @capacitor/cli @capacitor/android
-          npx cap init "ቦኖ አዲስ" "com.bonoaddis.pos" --web-dir=dist || true
-          npx cap add android || true
+          if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
-          cp public/logo.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png || true
-          cp public/logo.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png || true
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for dir in android/app/src/main/res/mipmap-*; do
+            cp public/logo.png "$dir/ic_launcher.png"
+            cp public/logo.png "$dir/ic_launcher_round.png"
+          done
           echo 'dependencies { implementation platform("org.jetbrains.kotlin:kotlin-bom:1.8.22") }' >> android/app/build.gradle
 
       - name: Build Debug APK
