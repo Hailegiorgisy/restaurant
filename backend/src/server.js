@@ -18,7 +18,40 @@ let appRelease = {
 
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 
-// 1. WEEKLY SOFTWARE UPDATE ENDPOINT
+// 1. TELEGRAM BOT /start WEBHOOK (Zero extra dependencies)
+app.post("/api/telegram/webhook", async (req, res) => {
+  res.sendStatus(200);
+  try {
+    const msg = req.body?.message;
+    const chatId = msg?.chat?.id;
+    const text = (msg?.text || "").trim();
+    const botToken = process.env.TELEGRAM_BOT_TOKEN;
+    const webAppUrl = process.env.WEBAPP_URL || "https://bono.korcha.com.et";
+
+    if (!chatId || !botToken) return;
+
+    if (text.startsWith("/start")) {
+      await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: "እንኳን ወደ **ቦኖ አዲስ (Bono Addis)** በደህና መጡ!\n\nየምግብ ቤት እና ሆቴል ቦኖ፣ ትዕዛዞችን እና ሽያጭን ለመቆጣጠር ከታች ያለውን ቁልፍ ይጫኑ።",
+          parse_mode: "Markdown",
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: "🍽️ ቦኖ አዲስ ክፈት (Open App)", web_app: { url: webAppUrl } }]
+            ]
+          }
+        })
+      });
+    }
+  } catch (err) {
+    console.error("Telegram webhook error:", err.message);
+  }
+});
+
+// 2. WEEKLY SOFTWARE UPDATE ENDPOINT
 app.get("/api/app/version", (_req, res) => res.json(appRelease));
 
 app.post("/api/admin/release", requireAuth, requireRole("ADMIN"), (req, res) => {
@@ -108,7 +141,6 @@ app.post("/api/bono/allocate", requireAuth, requireRole("OWNER", "CASHIER"), asy
   res.status(201).json({ id, shiftDate, waiterName, menuItemId, itemName, quantityIssued: Number(quantityIssued), isExtra: Boolean(isExtra) });
 });
 
-// WAITRESS REQUEST FOR MORE BONO -> OWNER/CASHIER APPROVAL
 app.get("/api/bono/requests", requireAuth, async (req, res) => {
   const [rows] = await pool.query(
     "SELECT id, restaurant_id AS restaurantId, shift_date AS shiftDate, waiter_name AS waiterName, menu_item_id AS menuItemId, item_name AS itemName, quantity_requested AS quantityRequested, status, created_at_ms AS createdAtMs FROM bono_requests WHERE restaurant_id = ? ORDER BY created_at_ms DESC",
