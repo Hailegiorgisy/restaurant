@@ -4,7 +4,7 @@ import { localDb, ensureDefaultData } from "./db/localDb";
 import { calculateTotal } from "./utils/taxMath";
 import { playOrderAlarm } from "./utils/alarmSound";
 import { syncPendingData, checkForSoftwareUpdate } from "./services/syncService";
-import { getSavedSession, loginWithPin, logoutSession, getAuthHeaders } from "./services/authService";
+import { DEMO_PROFILES, getSavedSession, loginDemoProfile, getAuthHeaders } from "./services/authService";
 import { apiUrl, CURRENT_APP_VERSION } from "./services/apiConfig";
 import { isTelegramMiniApp, initTelegramMiniApp, triggerTelegramHaptic } from "./services/telegramBridge";
 import { STRINGS } from "./i18n/strings";
@@ -16,13 +16,10 @@ export default function App() {
   const t = STRINGS[lang];
 
   const [session, setSession] = useState(() => getSavedSession());
-  const [loginName, setLoginName] = useState("ትግስት");
-  const [loginPin, setLoginPin] = useState("");
-  const [loginError, setLoginError] = useState("");
+  const [showRolePicker, setShowRolePicker] = useState(false);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const [updateInfo, setUpdateInfo] = useState(null);
 
-  // Waitress tables & order form
   const [selectedTableNo, setSelectedTableNo] = useState("1");
   const [selectedItemId, setSelectedItemId] = useState("m-5");
   const [saleQty, setSaleQty] = useState("1");
@@ -33,11 +30,9 @@ export default function App() {
   const [reqQty, setReqQty] = useState("15");
   const [statusMsg, setStatusMsg] = useState("");
 
-  // Station alarm toggle
   const [alarmEnabled, setAlarmEnabled] = useState(true);
   const prevPendingStationRef = useRef(0);
 
-  // Owner & Admin forms
   const [newStationAm, setNewStationAm] = useState("");
   const [newStationPin, setNewStationPin] = useState("8888");
   const [newDish, setNewDish] = useState("");
@@ -49,24 +44,22 @@ export default function App() {
   const [newRestName, setNewRestName] = useState("");
   const [newRestTin, setNewRestTin] = useState("");
 
-  const user = session?.user;
-  const role = user?.role;
-  const restaurantId = user?.restaurantId || "rest-1";
+  const user = session?.user || DEMO_PROFILES[0];
+  const role = user.role;
+  const restaurantId = user.restaurantId || "rest-1";
 
   useEffect(() => {
     initTelegramMiniApp();
     ensureDefaultData();
+    loginDemoProfile(user).then(setSession).catch(() => {});
     checkForSoftwareUpdate().then(setUpdateInfo);
 
     const handleOnline = () => {
       setIsOnline(true);
-      if (getSavedSession()?.token) {
-        syncPendingData(getSavedSession()?.user?.restaurantId || "rest-1").catch(() => {});
-      }
+      syncPendingData(restaurantId).catch(() => {});
       checkForSoftwareUpdate().then(setUpdateInfo);
     };
     const handleOffline = () => setIsOnline(false);
-
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
     return () => {
@@ -83,7 +76,6 @@ export default function App() {
   const receipts = useLiveQuery(() => localDb.receipts.reverse().toArray(), []) || [];
   const restaurants = useLiveQuery(() => localDb.restaurants.toArray(), []) || [];
 
-  // Trigger audio alarm on Station screen when new PENDING orders arrive
   const stationQueue = receipts.filter((r) => r.stationCode === user?.stationCode);
   const pendingStationCount = stationQueue.filter((r) => r.stationStatus === "PENDING").length;
   useEffect(() => {
@@ -104,23 +96,12 @@ export default function App() {
   const pendingCount = receipts.filter((r) => r.syncStatus === "PENDING").length + bonoRequests.filter((q) => q.syncStatus === "PENDING").length;
   const activeChannel = isTelegramMiniApp() ? "TELEGRAM" : "WEB";
 
-  async function handleLogin(e) {
-    e.preventDefault();
-    setLoginError("");
-    try {
-      const auth = await loginWithPin(loginName, loginPin);
-      setSession(auth);
-      setLoginPin("");
-      triggerTelegramHaptic("success");
-    } catch {
-      setLoginError(t.authFailed);
-    }
-  }
-
-  function handleLogout() {
-    logoutSession();
-    setSession(null);
+  async function switchDemoProfile(profile) {
+    const auth = await loginDemoProfile(profile);
+    setSession(auth);
+    setShowRolePicker(false);
     setStatusMsg("");
+    triggerTelegramHaptic("success");
   }
 
   async function saveOfflineSale(e) {
@@ -279,34 +260,6 @@ export default function App() {
     setNewRestTin("");
   }
 
-  if (!user) {
-    return (
-      <main className="container" style={{ maxWidth: 440, marginTop: 28 }}>
-        <div className="card">
-          <div className="row space-between" style={{ marginBottom: 12 }}>
-            <div className="row">
-              <img src="/logo.png" alt="Bono Addis" className="logo-img" />
-              <h2 style={{ margin: 0 }}>{t.appTitle}</h2>
-            </div>
-            <button className="btn-chip" onClick={() => setLang(lang === "am" ? "en" : "am")}>
-              {lang === "am" ? "English" : "አማርኛ"}
-            </button>
-          </div>
-          <p style={{ color: "var(--text-secondary)", marginTop: 0 }}>{t.loginTitle}</p>
-          <form onSubmit={handleLogin} className="row">
-            <input placeholder={t.userName} value={loginName} onChange={(e) => setLoginName(e.target.value)} />
-            <input type="password" inputMode="numeric" placeholder={t.pinCode} value={loginPin} onChange={(e) => setLoginPin(e.target.value)} />
-            {loginError && <small style={{ color: "var(--tertiary)", width: "100%" }}>{loginError}</small>}
-            <button type="submit" className="btn-primary" style={{ width: "100%" }}>{t.loginBtn}</button>
-          </form>
-          <small style={{ display: "block", marginTop: 12, color: "var(--text-secondary)" }}>
-            Demo PINs — ትግስት: 0001 | ወጥ ቤት: 3333 | ባሪስታ: 4444 | ቡና ቤት: 5555 | ስጋ ቤት: 6666 | ክፍል: 7777 | Cashier: 2222 | Owner: 1234 | Admin: 9999
-          </small>
-        </div>
-      </main>
-    );
-  }
-
   const isStationRole = role === "STATION";
   const pendingBonoReqs = bonoRequests.filter((q) => q.status === "PENDING");
   const targetWaiter = role === "WAITRESS" ? user.name : waiterTarget;
@@ -321,21 +274,40 @@ export default function App() {
       <header className="app-header">
         <div className="container row space-between" style={{ padding: 0 }}>
           <div className="row">
-            <img src="/logo.png" alt="Bono Addis" className="logo-img" />
+            <img src="./logo.png" alt="Bono Addis" className="logo-img" />
             <div>
-              <h2 style={{ margin: 0, fontSize: "18px" }}>{t.appTitle} <small style={{ fontSize: "11px", color: "var(--text-secondary)" }}>v{CURRENT_APP_VERSION}</small></h2>
+              <h2 style={{ margin: 0, fontSize: "18px" }}>{t.appTitle} <small style={{ fontSize: "11px", color: "var(--primary)" }}>DEMO</small></h2>
               <small style={{ color: "var(--text-secondary)" }}>{user.name} • {t.roles[role]} • {isOnline ? t.onlineLabel : t.offlineLabel}</small>
             </div>
           </div>
           <div className="row">
+            <button className="btn-chip" onClick={() => setShowRolePicker(!showRolePicker)}>
+              {lang === "am" ? "ሚና ቀይር" : "Switch Role"}
+            </button>
             <button className="btn-chip" onClick={() => setLang(lang === "am" ? "en" : "am")}>{lang === "am" ? "EN" : "አማ"}</button>
             <button className="btn-accent" onClick={handleSync}>{t.syncNow} ({pendingCount})</button>
-            <button className="btn-chip" onClick={handleLogout}>{t.logoutBtn}</button>
           </div>
         </div>
       </header>
 
       <main className="container">
+        {showRolePicker && (
+          <div className="card" style={{ borderColor: "var(--primary)" }}>
+            <h3 style={{ marginTop: 0 }}>{lang === "am" ? "የሙከራ ሚና ይምረጡ (ያለ ይለፍ ቃል)" : "Tap Any Demo Role (No Password)"}</h3>
+            <div className="row">
+              {DEMO_PROFILES.map((p) => (
+                <button
+                  key={p.id}
+                  className={user.id === p.id ? "btn-primary" : "btn-chip"}
+                  onClick={() => switchDemoProfile(p)}
+                >
+                  {lang === "am" ? p.labelAm : p.labelEn}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {updateInfo && (
           <div className="update-banner row space-between">
             <div>
@@ -373,25 +345,14 @@ export default function App() {
               <button className="btn-chip" onClick={() => setAlarmEnabled(!alarmEnabled)}>{alarmEnabled ? t.soundOn : t.soundOff}</button>
             </div>
             <table>
-              <thead>
-                <tr><th>{t.tableLabel}</th><th>{t.dishName}</th><th>{t.qtyLabel}</th><th></th></tr>
-              </thead>
+              <thead><tr><th>{t.tableLabel}</th><th>{t.dishName}</th><th>{t.qtyLabel}</th><th></th></tr></thead>
               <tbody>
                 {stationQueue.map((r) => (
                   <tr key={r.id}>
                     <td>{t.tableLabel} {r.tableNumber} ({t.turnoverLabel} #{r.turnoverNo || 1})<br /><small>{r.waiterName}</small></td>
-                    <td>
-                      <strong>{r.itemLabel}</strong>
-                      {r.orderNote && <div style={{ color: "var(--primary)", fontSize: "12.5px" }}>({r.orderNote})</div>}
-                    </td>
+                    <td><strong>{r.itemLabel}</strong>{r.orderNote && <div style={{ color: "var(--primary)", fontSize: "12.5px" }}>({r.orderNote})</div>}</td>
                     <td><strong>{r.quantity || 1}</strong></td>
-                    <td>
-                      {r.stationStatus === "DONE" ? (
-                        <span className="badge-synced">{t.doneLabel}</span>
-                      ) : (
-                        <button className="btn-primary" onClick={() => markStationDone(r.id)}>{t.markDone}</button>
-                      )}
-                    </td>
+                    <td>{r.stationStatus === "DONE" ? <span className="badge-synced">{t.doneLabel}</span> : <button className="btn-primary" onClick={() => markStationDone(r.id)}>{t.markDone}</button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -404,27 +365,16 @@ export default function App() {
             <div className="card">
               <div className="row space-between">
                 <h3 style={{ margin: 0 }}>{t.tablesTitle}</h3>
-                {activeTableObj.status === "OCCUPIED" && (
-                  <button className="btn-danger" onClick={closeTableTurnover}>{t.closeTableBtn}</button>
-                )}
+                {activeTableObj.status === "OCCUPIED" && <button className="btn-danger" onClick={closeTableTurnover}>{t.closeTableBtn}</button>}
               </div>
               <div className="table-grid">
                 {tableSessions.map((tb) => {
-                  const tableTotal = receipts
-                    .filter((r) => r.tableNumber === tb.tableNo && (r.turnoverNo || 1) === (tb.turnoverNo || 1))
-                    .reduce((s, r) => s + r.totalAmount, 0);
+                  const tableTotal = receipts.filter((r) => r.tableNumber === tb.tableNo && (r.turnoverNo || 1) === (tb.turnoverNo || 1)).reduce((s, r) => s + r.totalAmount, 0);
                   return (
-                    <button
-                      key={tb.id}
-                      type="button"
-                      className={`table-tile ${tb.status === "OCCUPIED" ? "occupied" : ""} ${selectedTableNo === tb.tableNo ? "selected" : ""}`}
-                      onClick={() => setSelectedTableNo(tb.tableNo)}
-                    >
+                    <button key={tb.id} type="button" className={`table-tile ${tb.status === "OCCUPIED" ? "occupied" : ""} ${selectedTableNo === tb.tableNo ? "selected" : ""}`} onClick={() => setSelectedTableNo(tb.tableNo)}>
                       <div><strong>{t.tableLabel} {tb.tableNo}</strong></div>
                       <small style={{ color: "var(--text-secondary)" }}>{t.turnoverLabel} #{tb.turnoverNo || 1}</small>
-                      <div style={{ fontSize: "12.5px", color: tb.status === "OCCUPIED" ? "var(--primary)" : "var(--secondary)" }}>
-                        {tb.status === "OCCUPIED" ? `${tableTotal.toFixed(0)} ETB` : t.freeLabel}
-                      </div>
+                      <div style={{ fontSize: "12.5px", color: tb.status === "OCCUPIED" ? "var(--primary)" : "var(--secondary)" }}>{tb.status === "OCCUPIED" ? `${tableTotal.toFixed(0)} ETB` : t.freeLabel}</div>
                     </button>
                   );
                 })}
@@ -471,7 +421,7 @@ export default function App() {
               <form onSubmit={handleRequestMoreBono} className="row" style={{ marginTop: 12 }}>
                 <select value={reqItemId} onChange={(e) => setReqItemId(e.target.value)}>
                   {menuItems.filter((m) => m.active).map((m) => (
-                    <option key={m.id} value={m.id}>{lang === "am" ? itemName(m, lang) : m.nameEn}</option>
+                    <option key={m.id} value={m.id}>{lang === "am" ? m.nameAm : m.nameEn}</option>
                   ))}
                 </select>
                 <input type="number" min="1" value={reqQty} onChange={(e) => setReqQty(e.target.value)} />
@@ -582,8 +532,4 @@ export default function App() {
       </main>
     </>
   );
-}
-
-function itemName(m, lang) {
-  return lang === "am" ? m.nameAm : m.nameEn;
 }

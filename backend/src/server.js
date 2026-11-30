@@ -18,7 +18,7 @@ let appRelease = {
 
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 
-// 1. TELEGRAM BOT /start WEBHOOK (Zero extra dependencies)
+// 1. TELEGRAM BOT /start WEBHOOK
 app.post("/api/telegram/webhook", async (req, res) => {
   res.sendStatus(200);
   try {
@@ -27,9 +27,7 @@ app.post("/api/telegram/webhook", async (req, res) => {
     const text = (msg?.text || "").trim();
     const botToken = process.env.TELEGRAM_BOT_TOKEN;
     const webAppUrl = process.env.WEBAPP_URL || "https://bono.korcha.com.et";
-
     if (!chatId || !botToken) return;
-
     if (text.startsWith("/start")) {
       await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
         method: "POST",
@@ -38,11 +36,7 @@ app.post("/api/telegram/webhook", async (req, res) => {
           chat_id: chatId,
           text: "እንኳን ወደ **ቦኖ አዲስ (Bono Addis)** በደህና መጡ!\n\nየምግብ ቤት እና ሆቴል ቦኖ፣ ትዕዛዞችን እና ሽያጭን ለመቆጣጠር ከታች ያለውን ቁልፍ ይጫኑ።",
           parse_mode: "Markdown",
-          reply_markup: {
-            inline_keyboard: [
-              [{ text: "🍽️ ቦኖ አዲስ ክፈት (Open App)", web_app: { url: webAppUrl } }]
-            ]
-          }
+          reply_markup: { inline_keyboard: [[{ text: "🍽️ ቦኖ አዲስ ክፈት (Open App)", web_app: { url: webAppUrl } }]] }
         })
       });
     }
@@ -51,17 +45,32 @@ app.post("/api/telegram/webhook", async (req, res) => {
   }
 });
 
-// 2. WEEKLY SOFTWARE UPDATE ENDPOINT
-app.get("/api/app/version", (_req, res) => res.json(appRelease));
-
-app.post("/api/admin/release", requireAuth, requireRole("ADMIN"), (req, res) => {
-  const { version, apkUrl, notes } = req.body;
-  if (version) appRelease.version = version;
-  if (apkUrl) appRelease.apkUrl = apkUrl;
-  if (notes) appRelease.notes = notes;
-  res.json(appRelease);
+// 2. ONE-TAP DEMO LOGIN (No password/PIN required)
+app.post("/api/auth/demo-login", async (req, res) => {
+  try {
+    const { name, role, stationCode = null } = req.body;
+    const [rows] = await pool.query(
+      "SELECT id, restaurant_id, name, role, station_code FROM bono_users WHERE name = ? LIMIT 1",
+      [(name || "").trim()]
+    );
+    const user = rows[0] || {
+      id: `demo-${(role || "waitress").toLowerCase()}`,
+      restaurant_id: role === "ADMIN" ? null : "rest-1",
+      name: name || "Demo User",
+      role: role || "WAITRESS",
+      station_code: stationCode
+    };
+    const token = signUserToken(user);
+    res.json({
+      token,
+      user: { id: user.id, restaurantId: user.restaurant_id, name: user.name, role: user.role, stationCode: user.station_code }
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
+// Optional PIN login kept for future production mode
 app.post("/api/auth/login", async (req, res) => {
   try {
     const { name, pin } = req.body;
@@ -81,6 +90,16 @@ app.post("/api/auth/login", async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+app.get("/api/app/version", (_req, res) => res.json(appRelease));
+
+app.post("/api/admin/release", requireAuth, requireRole("ADMIN"), (req, res) => {
+  const { version, apkUrl, notes } = req.body;
+  if (version) appRelease.version = version;
+  if (apkUrl) appRelease.apkUrl = apkUrl;
+  if (notes) appRelease.notes = notes;
+  res.json(appRelease);
 });
 
 app.get("/api/admin/restaurants", requireAuth, requireRole("ADMIN"), async (_req, res) => {
@@ -205,4 +224,4 @@ app.get("*", (_req, res) => {
 });
 
 const port = Number(process.env.PORT || 4000);
-app.listen(port, () => console.log(`Bono Addis v2.6 running on port ${port}`));
+app.listen(port, () => console.log(`Bono Addis Demo Mode running on port ${port}`));
