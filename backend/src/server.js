@@ -222,6 +222,17 @@ app.use(express.static(frontendDist));
 app.get("*", (_req, res) => {
   res.sendFile(path.join(frontendDist, "index.html"));
 });
+app.use(express.static(frontendDist, {
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith("index.html")) {
+      res.setHeader("Cache-Control", "no-store");
+    }
+  }
+}));
+app.get("*", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.sendFile(path.join(frontendDist, "index.html"));
+});
 
 const port = Number(process.env.PORT || 4000);
 app.listen(port, () => console.log(`Bono Addis Demo Mode running on port ${port}`));
