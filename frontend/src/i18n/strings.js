@@ -1,6 +1,8 @@
 export const STRINGS = {
   am: {
     appTitle: "ቦኖ አዲስ",
+    updateAvailable: "አዲስ የሶፍትዌር ዝማኔ አለ",
+    updateNowBtn: "አድስ / አውርድ",
     onlineLabel: "ኦንላይን",
     offlineLabel: "ኦፍላይን",
     roles: { ADMIN: "ዋና አስተዳዳሪ", OWNER: "ባለቤት", CASHIER: "ገንዘብ ተቀባይ", WAITRESS: "አስተናጋጅ", STATION: "የአገልግሎት ክፍል" },
@@ -62,6 +64,8 @@ export const STRINGS = {
   },
   en: {
     appTitle: "Bono Addis",
+    updateAvailable: "New Software Update Available",
+    updateNowBtn: "Update Now",
     onlineLabel: "Online",
     offlineLabel: "Offline",
     roles: { ADMIN: "Platform Admin", OWNER: "Owner", CASHIER: "Cashier", WAITRESS: "Waitress", STATION: "Station" },

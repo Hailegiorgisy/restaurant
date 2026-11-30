@@ -3,9 +3,9 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { localDb, ensureDefaultData } from "./db/localDb";
 import { calculateTotal } from "./utils/taxMath";
 import { playOrderAlarm } from "./utils/alarmSound";
-import { syncPendingData } from "./services/syncService";
+import { syncPendingData, checkForSoftwareUpdate } from "./services/syncService";
 import { DEMO_PROFILES, getSavedSession, loginDemoProfile, getAuthHeaders } from "./services/authService";
-import { apiUrl } from "./services/apiConfig";
+import { apiUrl, CURRENT_APP_VERSION } from "./services/apiConfig";
 import { isTelegramMiniApp, initTelegramMiniApp, triggerTelegramHaptic } from "./services/telegramBridge";
 import { STRINGS } from "./i18n/strings";
 
@@ -18,6 +18,7 @@ export default function App() {
   const [session, setSession] = useState(() => getSavedSession());
   const [showRolePicker, setShowRolePicker] = useState(false);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
+  const [updateInfo, setUpdateInfo] = useState(null);
 
   const [selectedTableNo, setSelectedTableNo] = useState("1");
   const [selectedItemId, setSelectedItemId] = useState("m-5");
@@ -33,7 +34,6 @@ export default function App() {
   const prevPendingStationRef = useRef(0);
   const prevReadyWaiterRef = useRef(0);
 
-  // Owner forms
   const [stockStationCode, setStockStationCode] = useState("BARISTA");
   const [stockItemId, setStockItemId] = useState("m-5");
   const [stockQty, setStockQty] = useState("24");
@@ -56,7 +56,12 @@ export default function App() {
     initTelegramMiniApp();
     ensureDefaultData();
     loginDemoProfile(user).then(setSession).catch(() => {});
-    const onOnline = () => { setIsOnline(true); syncPendingData(restaurantId).catch(() => {}); };
+    checkForSoftwareUpdate().then(setUpdateInfo);
+    const onOnline = () => {
+      setIsOnline(true);
+      syncPendingData(restaurantId).catch(() => {});
+      checkForSoftwareUpdate().then(setUpdateInfo);
+    };
     const onOffline = () => setIsOnline(false);
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
@@ -75,7 +80,6 @@ export default function App() {
   const receipts = useLiveQuery(() => localDb.receipts.reverse().toArray(), []) || [];
   const restaurants = useLiveQuery(() => localDb.restaurants.toArray(), []) || [];
 
-  // Station alarm for new orders
   const stationQueue = receipts.filter((r) => r.stationCode === user?.stationCode);
   const pendingStationCount = stationQueue.filter((r) => r.stationStatus === "PENDING").length;
   useEffect(() => {
@@ -83,7 +87,6 @@ export default function App() {
     prevPendingStationRef.current = pendingStationCount;
   }, [role, alarmEnabled, pendingStationCount]);
 
-  // Waitress alert when Kitchen/Station marks an order READY
   const myReceipts = receipts.filter((r) => r.waiterName === user.name);
   const readyForWaiter = myReceipts.filter((r) => r.stationStatus === "DONE");
   useEffect(() => {
@@ -100,7 +103,6 @@ export default function App() {
   const selectedItem = menuItems.find((m) => m.id === selectedItemId) || menuItems[0];
   const calc = calculateTotal({ unitPrice: selectedItem?.unitPrice || 0, quantity: Number(saleQty || 1), includesService });
   const pendingCount = receipts.filter((r) => r.syncStatus === "PENDING").length + bonoRequests.filter((q) => q.syncStatus === "PENDING").length;
-  const activeChannel = isTelegramMiniApp() ? "TELEGRAM" : "WEB";
 
   async function switchDemoProfile(profile) {
     const auth = await loginDemoProfile(profile);
@@ -128,7 +130,7 @@ export default function App() {
       stationCode: selectedItem.stationCode,
       stationStatus: "PENDING",
       paymentMethod,
-      channel: activeChannel,
+      channel: isTelegramMiniApp() ? "TELEGRAM" : "WEB",
       ...calc,
       syncStatus: "PENDING",
       createdAtMs: Date.now()
@@ -289,7 +291,7 @@ export default function App() {
           <div className="row">
             <img src="./logo.png" alt="Bono Addis" className="logo-img" />
             <div>
-              <h2 style={{ margin: 0, fontSize: "18px" }}>{t.appTitle}</h2>
+              <h2 style={{ margin: 0, fontSize: "18px" }}>{t.appTitle} <small style={{ fontSize: "11px", color: "var(--text-secondary)" }}>v{CURRENT_APP_VERSION}</small></h2>
               <small style={{ color: "var(--text-secondary)" }}>{user.name} • {t.roles[role]} • {isOnline ? t.onlineLabel : t.offlineLabel}</small>
             </div>
           </div>
@@ -302,6 +304,20 @@ export default function App() {
       </header>
 
       <main className="container">
+        {updateInfo && (
+          <div className="update-banner row space-between">
+            <div>
+              <strong>{t.updateAvailable} (v{updateInfo.version})</strong>
+              <div style={{ fontSize: "12.5px" }}>{updateInfo.notes}</div>
+            </div>
+            {isTelegramMiniApp() ? (
+              <button className="btn-primary" onClick={() => window.location.reload()}>{t.updateNowBtn}</button>
+            ) : (
+              <a href={updateInfo.apkUrl} target="_blank" rel="noreferrer" className="btn-primary" style={{ textDecoration: "none", padding: "8px 12px", borderRadius: "10px" }}>{t.updateNowBtn}</a>
+            )}
+          </div>
+        )}
+
         {showRolePicker && (
           <div className="card" style={{ borderColor: "var(--primary)" }}>
             <div className="row">
@@ -316,7 +332,6 @@ export default function App() {
 
         {statusMsg && <div className="card" style={{ padding: "10px 14px" }}>{statusMsg}</div>}
 
-        {/* 1. WAITRESS ONLY UI */}
         {role === "WAITRESS" && (
           <>
             {readyForWaiter.length > 0 && (
@@ -408,7 +423,6 @@ export default function App() {
           </>
         )}
 
-        {/* 2. STATION ONLY UI (Barista / Kitchen / Siga Bet / Coffee / Rooms) */}
         {role === "STATION" && (
           <>
             <div className="card">
@@ -454,7 +468,6 @@ export default function App() {
           </>
         )}
 
-        {/* 3. CASHIER & OWNER UI */}
         {(role === "CASHIER" || role === "OWNER") && (
           <>
             {bonoRequests.filter((q) => q.status === "PENDING").length > 0 && (
@@ -487,7 +500,6 @@ export default function App() {
           </>
         )}
 
-        {/* 4. OWNER ONLY STORE + PRICE + STATION MANAGEMENT */}
         {role === "OWNER" && (
           <>
             <div className="card">
@@ -535,7 +547,6 @@ export default function App() {
           </>
         )}
 
-        {/* 5. ADMIN ONLY UI */}
         {role === "ADMIN" && (
           <div className="card">
             <h3>{t.adminTitle}</h3>
