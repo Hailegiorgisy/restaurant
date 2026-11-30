@@ -1,4 +1,4 @@
--- Plesk Shared MySQL / MariaDB Schema (v2.6, all tables prefixed with bono_)
+-- Plesk Shared MySQL / MariaDB Schema (v2.7: Station Store + Role Isolation)
 
 CREATE TABLE IF NOT EXISTS bono_restaurants (
   id VARCHAR(36) PRIMARY KEY,
@@ -39,6 +39,18 @@ CREATE TABLE IF NOT EXISTS bono_menu_items (
   unit_price DECIMAL(10, 2) NOT NULL,
   active BOOLEAN DEFAULT TRUE,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS bono_station_stock (
+  id VARCHAR(36) PRIMARY KEY,
+  restaurant_id VARCHAR(36) NOT NULL,
+  shift_date VARCHAR(20) NOT NULL,
+  station_code VARCHAR(40) NOT NULL,
+  menu_item_id VARCHAR(36) NOT NULL,
+  item_name VARCHAR(120) NOT NULL,
+  quantity_given INT NOT NULL,
+  given_by VARCHAR(100) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS bono_allocations (

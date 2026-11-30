@@ -11,14 +11,13 @@ app.use(cors());
 app.use(express.json());
 
 let appRelease = {
-  version: process.env.APP_VERSION || "2.6.0",
+  version: process.env.APP_VERSION || "2.7.0",
   apkUrl: process.env.APK_DOWNLOAD_URL || "https://bono.korcha.com.et/bono-addis-latest.apk",
-  notes: process.env.UPDATE_NOTES || "Latest weekly release"
+  notes: process.env.UPDATE_NOTES || "Station store tracking, Waitress ready alerts, and isolated worker UIs"
 };
 
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 
-// 1. TELEGRAM BOT /start WEBHOOK
 app.post("/api/telegram/webhook", async (req, res) => {
   res.sendStatus(200);
   try {
@@ -45,7 +44,6 @@ app.post("/api/telegram/webhook", async (req, res) => {
   }
 });
 
-// 2. ONE-TAP DEMO LOGIN (No password/PIN required)
 app.post("/api/auth/demo-login", async (req, res) => {
   try {
     const { name, role, stationCode = null } = req.body;
@@ -70,7 +68,6 @@ app.post("/api/auth/demo-login", async (req, res) => {
   }
 });
 
-// Optional PIN login kept for future production mode
 app.post("/api/auth/login", async (req, res) => {
   try {
     const { name, pin } = req.body;
@@ -93,19 +90,6 @@ app.post("/api/auth/login", async (req, res) => {
 });
 
 app.get("/api/app/version", (_req, res) => res.json(appRelease));
-
-app.post("/api/admin/release", requireAuth, requireRole("ADMIN"), (req, res) => {
-  const { version, apkUrl, notes } = req.body;
-  if (version) appRelease.version = version;
-  if (apkUrl) appRelease.apkUrl = apkUrl;
-  if (notes) appRelease.notes = notes;
-  res.json(appRelease);
-});
-
-app.get("/api/admin/restaurants", requireAuth, requireRole("ADMIN"), async (_req, res) => {
-  const [rows] = await pool.query("SELECT * FROM bono_restaurants ORDER BY created_at DESC");
-  res.json(rows);
-});
 
 app.post("/api/admin/restaurants", requireAuth, requireRole("ADMIN"), async (req, res) => {
   const { name, tinNumber = "", phone = "", ownerName = "Owner", ownerPin = "1234" } = req.body;
@@ -148,6 +132,31 @@ app.post("/api/menu", requireAuth, requireRole("OWNER"), async (req, res) => {
     [id, req.user.restaurantId, nameEn || nameAm, nameAm, stationCode, Number(unitPrice).toFixed(2)]
   );
   res.status(201).json({ id, restaurantId: req.user.restaurantId, nameEn: nameEn || nameAm, nameAm, stationCode, unitPrice: Number(unitPrice), active: true });
+});
+
+app.put("/api/menu/:id", requireAuth, requireRole("OWNER"), async (req, res) => {
+  const { unitPrice } = req.body;
+  await pool.query("UPDATE bono_menu_items SET unit_price = ? WHERE id = ? AND restaurant_id = ?", [Number(unitPrice).toFixed(2), req.params.id, req.user.restaurantId]);
+  res.json({ id: req.params.id, unitPrice: Number(unitPrice) });
+});
+
+// STATION STORE INVENTORY (Owner -> Barista / Kitchen / Siga Bet / Coffee / Rooms)
+app.get("/api/station-stock", requireAuth, async (req, res) => {
+  const [rows] = await pool.query(
+    "SELECT id, restaurant_id AS restaurantId, shift_date AS shiftDate, station_code AS stationCode, menu_item_id AS menuItemId, item_name AS itemName, quantity_given AS quantityGiven FROM bono_station_stock WHERE restaurant_id = ?",
+    [req.user.restaurantId]
+  );
+  res.json(rows);
+});
+
+app.post("/api/station-stock", requireAuth, requireRole("OWNER"), async (req, res) => {
+  const { shiftDate, stationCode, menuItemId, itemName, quantityGiven } = req.body;
+  const id = crypto.randomUUID();
+  await pool.query(
+    "INSERT INTO bono_station_stock (id, restaurant_id, shift_date, station_code, menu_item_id, item_name, quantity_given, given_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    [id, req.user.restaurantId, shiftDate, stationCode, menuItemId, itemName, Number(quantityGiven), req.user.name]
+  );
+  res.status(201).json({ id, shiftDate, stationCode, menuItemId, itemName, quantityGiven: Number(quantityGiven) });
 });
 
 app.post("/api/bono/allocate", requireAuth, requireRole("OWNER", "CASHIER"), async (req, res) => {
@@ -218,15 +227,9 @@ app.post("/api/sync/sales", requireAuth, async (req, res) => {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const frontendDist = path.resolve(__dirname, "../public");
-app.use(express.static(frontendDist));
-app.get("*", (_req, res) => {
-  res.sendFile(path.join(frontendDist, "index.html"));
-});
 app.use(express.static(frontendDist, {
   setHeaders: (res, filePath) => {
-    if (filePath.endsWith("index.html")) {
-      res.setHeader("Cache-Control", "no-store");
-    }
+    if (filePath.endsWith("index.html")) res.setHeader("Cache-Control", "no-store");
   }
 }));
 app.get("*", (_req, res) => {
@@ -235,4 +238,4 @@ app.get("*", (_req, res) => {
 });
 
 const port = Number(process.env.PORT || 4000);
-app.listen(port, () => console.log(`Bono Addis Demo Mode running on port ${port}`));
+app.listen(port, () => console.log(`Bono Addis v2.7 running on port ${port}`));
